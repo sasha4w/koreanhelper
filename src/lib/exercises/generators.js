@@ -560,16 +560,23 @@ const conjugateQcm = {
     const c = pickConjugation(w, rng, ctx);
     if (!c) return null;
 
-    // Pièges d'abord (irrégulier ignoré, 으 oublié…), puis, à défaut, le
-    // même verbe à une autre terminaison (tester le sens de la forme).
+    // Uniquement de vrais pièges sur la terminaison demandée (irrégulier
+    // ignoré, 으 oublié, forme verbe/adjectif inversée…). Une autre
+    // terminaison se repère dès qu'on lit la consigne : pas de remplissage.
+    // Moins de 2 pièges → pas de QCM (le mot reste pour la saisie).
+    const traps = [...commonMistakes(c.verb, c.ending)];
+    if (typeof c.spec.pos === "object") {
+      // -는데 / -(으)ㄴ데 : forme de l'autre nature (서두른데, 작는데,
+      // 재미있은데 — 있다/없다 prennent la forme verbale)
+      const usedPos = c.verb.takesNeun ? "verb" : c.verb.pos;
+      const otherPos = usedPos === "verb" ? "adj" : "verb";
+      traps.push(conjugate(c.verb, c.spec.pos[otherPos]));
+    }
     const seen = new Set([c.answer]);
     const distractors = [];
-    const others = rng
-      .shuffle(c.options.filter((o) => o.spec.id !== c.spec.id))
-      .map((o) => o.answer);
-    for (const form of [...rng.shuffle(commonMistakes(c.verb, c.ending)), ...others]) {
+    for (const form of rng.shuffle(traps)) {
       if (distractors.length >= 3) break;
-      if (seen.has(form)) continue;
+      if (!form || seen.has(form)) continue;
       seen.add(form);
       distractors.push(form);
     }
@@ -577,6 +584,8 @@ const conjugateQcm = {
 
     return {
       ...conjugationCommon("conjugate-qcm", w, c),
+      // La formule (« Radical + (으)면 ») donnerait la réponse : pas d'indice
+      hint: undefined,
       prompt: `Choisis la forme : ${c.spec.label}`,
       choices: rng.shuffle([c.answer, ...distractors]),
       choicesLang: "ko",

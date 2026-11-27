@@ -353,6 +353,20 @@ export function commonMistakes(verb, ending) {
     else add(conjugate({ ...regular, prefix: "" }, ending));
   }
 
+  // Irrégularité mal appliquée
+  if (base === "aeo") {
+    if (cls === "reu") add(join(aeoForm({ ...verb, cls: "eu" }), suffix)); // 서두러요 (르 → ㄹ oublié)
+    if (cls === "b") {
+      const base0 = replaceLast(stem, { f: "" });
+      add(join(base0 + (endsWithAny(verb.dict, B_WA) ? "워" : "와"), suffix)); // 추와요
+    }
+  }
+  if (base === "eu") {
+    if (cls === "d") add(join(replaceLast(stem, { f: "ㄹ" }), suffix)); // 들면 (으 oublié)
+    if (cls === "s") add(join(replaceLast(stem, { f: "" }), suffix)); // 나면 (으 oublié)
+    if (cls === "h") add(replaceLast(stem, { f: "" }) + join("으", suffix)); // 그러으면
+  }
+
   if (base === "eu") {
     const c = firstConsonant(suffix);
     if (d.f && cls !== "l") add(stem + (JAMO_FINALS.has(suffix[0]) ? suffix.slice(1) : suffix)); // 먹세요

@@ -111,6 +111,10 @@ const trapCases = [
   ["먹다", "verb", "present", "먹아요"],
   ["가다", "verb", "present", "가아요"],
   ["듣다", "verb", "present", "듣어요"],
+  ["서두르다", "verb", "present", "서두러요"],
+  ["춥다", "adj", "present", "추와요"],
+  ["듣다", "verb", "myeon", "들면"],
+  ["낫다", "verb", "myeon", "나면"],
 ];
 for (const [word, pos, ending, trap] of trapCases) {
   const v = analyzeVerb(word, pos);
