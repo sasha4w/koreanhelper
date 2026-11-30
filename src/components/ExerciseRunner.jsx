@@ -65,8 +65,12 @@ export default function ExerciseRunner({
   }, [finished, pct, score]);
 
   const handleResult = useCallback(
-    (exo, ok, given, detail) => {
-      if (ok) {
+    (exo, ok, given, detail, assisted = false) => {
+      // Réponse juste mais aidée par l'indice : ni point, ni combo,
+      // ni progression (sinon l'indice fausserait la maîtrise).
+      if (ok && assisted) {
+        setCombo(0);
+      } else if (ok) {
         setScore((s) => s + 1);
         setCombo((c) => {
           const next = c + 1;
@@ -80,7 +84,7 @@ export default function ExerciseRunner({
         setCombo(0);
       }
 
-      if (trackProgress) {
+      if (trackProgress && !assisted) {
         for (const u of progressUpdates(exo, ok, detail)) {
           recordAnswer(u.key, u.ok, { easy: u.easy });
         }
@@ -206,6 +210,7 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
   const [submitted, setSubmitted] = useState(false);
   const [detail, setDetail] = useState({});
   const [ok, setOk] = useState(false);
+  const [hintShown, setHintShown] = useState(false);
 
   const submit = (forceWrong = false) => {
     if (submitted) return;
@@ -216,7 +221,7 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
     setSubmitted(true);
     setDetail(result.detail);
     setOk(result.ok);
-    onResult(exo, result.ok, value, result.detail);
+    onResult(exo, result.ok, value, result.detail, hintShown);
   };
 
   const ready = isAnswerReady(exo, value);
@@ -239,6 +244,33 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
             <Pin /> {exo.grammarPoint}
           </span>
         )}
+        {/* Tout indice est masqué : le consulter rend le résultat « assisté » */}
+        {(exo.assistHint || exo.hint) &&
+          (hintShown || submitted ? (
+            <>
+              {exo.assistHint && (
+                <span className="run-grammar">
+                  <Pin /> {exo.assistHint}
+                </span>
+              )}
+              {!submitted && exo.hint && (
+                <p className="run-hint">
+                  <Bulb /> {exo.hint}
+                </p>
+              )}
+            </>
+          ) : (
+            <button
+              type="button"
+              className="run-grammar run-hint-btn"
+              onClick={() => setHintShown(true)}
+            >
+              <Bulb /> Indice (ne compte pas dans la progression)
+            </button>
+          ))}
+        {submitted && ok && hintShown && (
+          <p className="run-assisted">Réussi avec indice : non compté.</p>
+        )}
 
         <ExerciseCard
           exo={exo}
@@ -248,12 +280,6 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
           submitted={submitted}
           detail={detail}
         />
-
-        {!submitted && exo.hint && (
-          <p className="run-hint">
-            <Bulb /> {exo.hint}
-          </p>
-        )}
 
         {showBottomAnswer && (
           <p className="run-answer">

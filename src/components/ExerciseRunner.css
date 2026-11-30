@@ -160,6 +160,24 @@
   width: fit-content;
 }
 
+.run-hint-btn {
+  border: 1px dashed var(--violet);
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.run-hint-btn:hover {
+  background: var(--violet-soft);
+}
+
+.run-assisted {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-xs);
+  color: var(--amber);
+  text-align: center;
+}
+
 .run-hint {
   display: flex;
   align-items: center;

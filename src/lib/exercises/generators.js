@@ -415,9 +415,11 @@ function makeBlank(lesson, example, sentence, at, answer) {
     segments,
     expected: answer,
     lang: "ko",
-    hint: lesson.formula || lesson.title || undefined,
+    // Titre et formule de la leçon donnent souvent le mot attendu :
+    // derrière le bouton indice (résultat alors « assisté »).
+    assistHint: lesson.title || undefined,
+    hint: lesson.formula || undefined,
     explanation: lesson.description || undefined,
-    grammarPoint: lesson.title,
     reveal: sentence,
     tag: lesson.section || undefined,
     sourceKey: `${lesson.__table}:${lesson.id}`,
@@ -455,9 +457,8 @@ const sentenceOrder = {
       tokens: scrambled,
       expected: parts.join(" "),
       lang: "ko",
-      hint: lesson.title || undefined,
+      assistHint: lesson.title || undefined,
       explanation: lesson.description || undefined,
-      grammarPoint: lesson.title,
       tag: lesson.section || undefined,
       sourceKey: `${lesson.__table}:${lesson.id}`,
     };
@@ -638,13 +639,15 @@ const particle = {
       level: String(lesson.level ?? w.level),
       prompt: `Ajoute la bonne particule (${p.label})`,
       promptSub: w.fr.trim(),
-      question: `${noun} + ${lesson.title}`,
+      // Seulement le nom : la particule et sa règle donneraient la réponse.
+      // Elles restent consultables via l'indice (résultat alors « assisté »).
+      question: noun,
       questionLang: "ko",
       choices: rng.shuffle([answer, ...distractors]),
       choicesLang: "ko",
       expected: answer,
       lang: "ko",
-      hint: lesson.formula || undefined,
+      assistHint: [lesson.title, lesson.formula].filter(Boolean).join(" · "),
       explanation: lesson.formula || lesson.description || undefined,
       tag: lesson.section || undefined,
       sourceKey: lessonKey(lesson),

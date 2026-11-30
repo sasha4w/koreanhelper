@@ -193,7 +193,7 @@ export function buildSentence(template, pivot, ctx, rng) {
       blank: strip(form),
       // autres formes correctes (돼요 / 되어요), acceptées en saisie
       alts: acceptedForms(verb, ending.rule).map(strip),
-      hint: `${verb.dict} → ${endingTag(ending.label)}`,
+      hint: verb.dict,
       dict: verb.dict,
       keys: [
         lessonKey(ending.lesson),
@@ -313,7 +313,9 @@ export const sentenceBlanks = {
       expected: s.pieces.filter((p) => p.blank).map((p) => p.blank),
       blankKeys,
       lang: "ko",
-      grammarPoint: s.labels.join(" · "),
+      // Pas de `grammarPoint` affiché d'office : il donnerait la réponse.
+      // Consultable via le bouton indice (le résultat devient « assisté »).
+      assistHint: s.labels.join(" · "),
       reveal: s.sentence,
       tag: "Phrase complète",
       sourceKey: vocabKey(w),
@@ -344,7 +346,9 @@ export const sentenceBuild = {
       question: s.fr,
       expected: s.sentences.join("/"),
       lang: "ko",
-      grammarPoint: s.labels.join(" · "),
+      // Pas de `grammarPoint` affiché d'office : il donnerait la réponse.
+      // Consultable via le bouton indice (le résultat devient « assisté »).
+      assistHint: s.labels.join(" · "),
       reveal: s.sentence,
       tag: "Phrase complète",
       sourceKey: vocabKey(w),
@@ -353,8 +357,3 @@ export const sentenceBuild = {
   },
 };
 
-/** « antériorité -기 전에 » → « -기 전에 » (partie coréenne du libellé). */
-function endingTag(label) {
-  const at = String(label).indexOf("-");
-  return at >= 0 ? label.slice(at).replace(/\s*\?$/, "") : label;
-}
