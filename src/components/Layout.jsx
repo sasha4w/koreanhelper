@@ -1,6 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import Nav from "./Nav";
-import { Mark, User } from "./Icon";
+import { User } from "./Icon";
 import { useAuth } from "../lib/auth/AuthProvider";
 import "./Layout.css";
 
@@ -36,10 +36,17 @@ export default function Layout({ children }) {
   return (
     <div className="app-shell">
       <header className="app-header">
-        <span className="app-title">
-          <Mark />
-          Korean Helper
-        </span>
+        <Link to="/" className="app-brand" aria-label="FromageKimbap, accueil">
+          <img className="app-logo" src="/Baguette kimbap.svg" alt="" />
+          <span className="app-brand-text">
+            <span className="app-title">
+              Fromage<span>Kimbap</span>
+            </span>
+            <span className="app-subtitle" lang="ko" aria-hidden="true">
+              치즈 김밥
+            </span>
+          </span>
+        </Link>
         <AccountButton />
       </header>
 

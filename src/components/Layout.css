@@ -22,14 +22,56 @@
   border-bottom: 1px solid var(--border);
 }
 
-.app-title {
-  display: flex;
+.app-brand {
+  display: inline-flex;
   align-items: center;
-  gap: var(--sp-2);
-  font-size: var(--fs-body);
-  font-weight: 700;
+  gap: var(--sp-3);
+  text-decoration: none;
+}
+
+.app-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: #fefefe; /* le dessin a un fond blanc */
+  box-shadow: 0 0 0 2px var(--violet-light), var(--shadow-md);
+  object-fit: cover;
+  transition: transform var(--t);
+}
+
+.app-brand:hover .app-logo {
+  transform: rotate(-12deg) scale(1.08);
+}
+
+.app-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.app-title {
+  font-size: var(--fs-h3);
+  font-weight: 800;
+  color: var(--amber);
+  letter-spacing: -0.3px;
+}
+
+.app-title > span {
   color: var(--violet);
-  letter-spacing: 0.5px;
+}
+
+.app-subtitle {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-logo {
+    transition: none;
+  }
 }
 
 /* ================================
@@ -71,6 +113,11 @@
     backdrop-filter: none;
     padding-top: var(--sp-5);
     padding-bottom: var(--sp-4);
+  }
+
+  .app-logo {
+    width: 64px;
+    height: 64px;
   }
 
   .app-title {

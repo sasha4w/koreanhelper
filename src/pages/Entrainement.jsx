@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import ExerciseRunner from "../components/ExerciseRunner";
 import ChipList from "../components/ChipList";
 import { Target } from "../components/Icon";
@@ -16,6 +16,8 @@ import {
   KIND_LABELS,
   KINDS_NEEDING_IME,
 } from "../lib/constants";
+import { forecast } from "../lib/dashboard";
+import { getState } from "../lib/progress";
 import "./Entrainement.css";
 
 const TABLES = ["vocabulaire", "grammaire", "verbes", "exercices"];
@@ -23,6 +25,11 @@ const DB_KINDS = ["db-qcm", "db-blanks"];
 const SELECTABLE_KINDS = [...ALL_KINDS, ...DB_KINDS];
 const LENGTHS = [10, 15, 25, 40];
 const STORAGE_KEY = "kh:prefs:v1";
+const REVISION_LABELS = {
+  now: "Maintenant",
+  tomorrow: "D'ici demain",
+  week: "Cette semaine",
+};
 
 function loadPrefs() {
   try {
@@ -43,6 +50,7 @@ function savePrefs(prefs) {
 export default function Entrainement() {
   const { data, loading, error } = useTables(TABLES);
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const prefs = useMemo(() => loadPrefs(), []);
 
   // Références stables fournies par le store : utilisables en dépendances.
@@ -65,6 +73,7 @@ export default function Entrainement() {
   );
   const [count, setCount] = useState(prefs.count || 15);
   const [session, setSession] = useState(null);
+  const [autoStarted, setAutoStarted] = useState(false);
 
   // Un niveau absent des données retombe sur « Tous » — pas besoin d'effet.
   const level = levels.includes(rawLevel) ? rawLevel : "all";
@@ -72,16 +81,26 @@ export default function Entrainement() {
   const chapitre = params.get("chapitre");
   const partie = params.get("partie");
 
+  // Révision ciblée depuis la page Progrès (?revision=now|tomorrow|week).
+  const rawRevision = params.get("revision");
+  const revision = Object.hasOwn(REVISION_LABELS, rawRevision) ? rawRevision : null;
+  // Figé à l'arrivée : la liste ne doit pas bouger pendant la session.
+  const revisionKeys = useMemo(
+    () => (revision ? new Set(forecast(getState().items).keys[revision]) : null),
+    [revision],
+  );
+
   const themes = useMemo(() => availableThemes(vocab, level), [vocab, level]);
 
   const filters = useMemo(
     () => ({
       level,
-      theme,
+      theme: revision ? "all" : theme,
       chapitre: chapitre != null ? Number(chapitre) : null,
       partie: partie != null ? Number(partie) : null,
+      keys: revisionKeys,
     }),
-    [level, theme, chapitre, partie],
+    [level, theme, chapitre, partie, revision, revisionKeys],
   );
 
   const toggleKind = (kind) => {
@@ -135,6 +154,13 @@ export default function Entrainement() {
     count,
   ]);
 
+  // Une révision démarre dès l'arrivée, sans passer par les réglages. Si aucun
+  // exercice n'est possible, la page de réglages s'affiche normalement.
+  if (revision && !autoStarted && !loading && !error) {
+    setAutoStarted(true);
+    start();
+  }
+
   if (loading) return <div className="loader">Chargement…</div>;
   if (error)
     return <p className="empty-state">Impossible de charger les données.</p>;
@@ -144,7 +170,7 @@ export default function Entrainement() {
       <ExerciseRunner
         key={session[0]?.id + session.length}
         exercises={session}
-        onQuit={() => setSession(null)}
+        onQuit={() => (revision ? navigate("/progres") : setSession(null))}
         onRestart={(pool) => setSession([...pool])}
       />
     );
@@ -152,6 +178,9 @@ export default function Entrainement() {
 
   const chapterLabel =
     chapitre != null ? `Chapitre ${chapitre} · Partie ${partie}` : null;
+  const scopeLabel = revision
+    ? `Révision : ${REVISION_LABELS[revision]}`
+    : chapterLabel;
 
   return (
     <div className="stack loose">
@@ -165,14 +194,15 @@ export default function Entrainement() {
         </p>
       </header>
 
-      {chapterLabel && (
+      {scopeLabel && (
         <div className="tr-scope">
-          <span>Ciblé sur : {chapterLabel}</span>
+          <span>Ciblé sur : {scopeLabel}</span>
           <button
             className="chip"
             onClick={() => {
               params.delete("chapitre");
               params.delete("partie");
+              params.delete("revision");
               setParams(params, { replace: true });
             }}
           >
@@ -195,7 +225,7 @@ export default function Entrainement() {
       </section>
 
       {/* Thème */}
-      {themes.length > 1 && !chapterLabel && (
+      {themes.length > 1 && !scopeLabel && (
         <section className="tr-block">
           <h3 className="tr-label">Thème</h3>
           <ChipList

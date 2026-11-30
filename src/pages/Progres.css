@@ -368,10 +368,6 @@
   transform-origin: left;
 }
 
-.pg-stack > span:hover {
-  filter: brightness(1.08);
-}
-
 .tier-new {
   background: var(--tier-new);
 }
@@ -478,6 +474,29 @@
 .pg-heatmap .pg-cell:not(.lv-x):hover {
   outline: 2px solid var(--violet);
   outline-offset: 1px;
+  /* chaque case animée crée son contexte d'empilement : sans ça, les cases
+     suivantes passent par-dessus l'infobulle */
+  z-index: 1;
+}
+
+/* La grille défile (overflow), donc l'infobulle doit rester à l'intérieur :
+   sous la case pour les 3 premières lignes, alignée au bord sur les côtés. */
+.pg-heatmap .pg-cell:nth-child(7n + 1)::after,
+.pg-heatmap .pg-cell:nth-child(7n + 2)::after,
+.pg-heatmap .pg-cell:nth-child(7n + 3)::after {
+  top: calc(100% + 8px);
+  bottom: auto;
+}
+
+.pg-heatmap .pg-cell:nth-child(-n + 35)::after {
+  left: 0;
+  transform: none;
+}
+
+.pg-heatmap .pg-cell:nth-child(n + 71)::after {
+  left: auto;
+  right: 0;
+  transform: none;
 }
 
 @keyframes pg-pop {
@@ -562,29 +581,73 @@
 }
 
 /* ── Révisions à venir ── */
+.progres .pg-forecast-help {
+  margin: 0 0 var(--sp-3);
+}
+
 .pg-forecast {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
   gap: var(--sp-3);
+}
+
+@media (min-width: 560px) {
+  .pg-forecast {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
 
 .pg-fc {
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 2px;
   padding: var(--sp-3);
   border-radius: var(--r-lg);
   border: 1px solid var(--border);
   background: var(--surface);
+  color: inherit;
+  text-align: center;
+  text-decoration: none;
+  transition: transform var(--t), box-shadow var(--t);
+}
+
+a.pg-fc:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-md);
+}
+
+.pg-fc-label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-muted);
 }
 
 .pg-fc-value {
   font-size: 1.5rem;
   font-weight: 800;
+  color: var(--violet);
 }
 
-.pg-fc-label {
-  font-size: var(--fs-xs);
+.pg-fc-sub {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.pg-fc-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+  padding: 6px 16px;
+  border-radius: var(--r-pill);
+  background: var(--violet);
+  color: #fff;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+div.pg-fc .pg-fc-action {
+  background: var(--surface-alt);
   color: var(--text-muted);
 }
 
@@ -594,16 +657,15 @@
   color: #fff;
 }
 
-.pg-fc.now .pg-fc-label {
-  color: rgba(255, 255, 255, 0.85);
+.pg-fc.now .pg-fc-label,
+.pg-fc.now .pg-fc-value,
+.pg-fc.now .pg-fc-sub {
+  color: #fff;
 }
 
-.pg-fc.soon .pg-fc-value {
+a.pg-fc.now .pg-fc-action {
+  background: #fff;
   color: var(--violet);
-}
-
-.pg-fc.later .pg-fc-value {
-  color: var(--text-muted);
 }
 
 /* ── Thèmes ── */
@@ -752,25 +814,49 @@
   font-size: 1.35rem;
 }
 
-.pg-badges .got .pg-badge-icon {
-  background: radial-gradient(circle at 35% 30%, #fff3b0, #ffc93c 60%, #e09a00);
-  color: #7a4d00;
-  box-shadow: 0 4px 12px rgba(240, 165, 0, 0.35);
+/* Couleur du trophée selon le niveau : gris, bronze, argent, or, émeraude, violet */
+.pg-badge-icon {
+  background: var(--tier-bg, var(--surface-alt));
+  color: var(--tier-fg, var(--text-faint));
+  box-shadow: inset 0 0 0 1.5px var(--tier-edge, var(--border));
 }
 
-.pg-badges .locked .pg-badge-icon {
-  background: var(--surface-alt);
-  color: var(--text-faint);
-  box-shadow: inset 0 0 0 1.5px var(--border);
-}
+.pg-badges .lvl-1 { --tier-bg: #f2cfae; --tier-fg: #6e3b12; --tier-edge: #c98552; }
+.pg-badges .lvl-2 { --tier-bg: #e4e8ee; --tier-fg: #475264; --tier-edge: #a8b2c1; }
+.pg-badges .lvl-3 { --tier-bg: #ffd75e; --tier-fg: #6b4300; --tier-edge: #e09a00; }
+.pg-badges .lvl-4 { --tier-bg: #bdeed6; --tier-fg: #0f5c3d; --tier-edge: #3fb383; }
+.pg-badges .lvl-5 { --tier-bg: #5a3ea1; --tier-fg: #fff; --tier-edge: #ffd166; }
 
 .pg-badge-label {
   font-size: var(--fs-sm);
   font-weight: 700;
 }
 
-.pg-badges .locked .pg-badge-label {
+.pg-badges .lvl-0 .pg-badge-label {
   color: var(--text-muted);
+}
+
+.pg-badge-level {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--violet);
+}
+
+.pg-badge-track {
+  width: 100%;
+  max-width: 100px;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--violet-softer);
+  box-shadow: inset 0 0 0 1px var(--border);
+  overflow: hidden;
+}
+
+.pg-badge-track > span {
+  display: block;
+  width: var(--w);
+  height: 100%;
+  background: var(--violet);
 }
 
 .pg-badge-hint {

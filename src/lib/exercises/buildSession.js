@@ -41,7 +41,8 @@ export function orderByNeed(items, keyOf, rng) {
  * @param {object[]} o.grammaire    lignes `grammaire`
  * @param {object[]} o.verbes       lignes `verbes`
  * @param {object[]} o.dbExercices  lignes `exercices` (écrites à la main)
- * @param {object}   o.filters      { level, chapitre, partie, theme, tag }
+ * @param {object}   o.filters      { level, chapitre, partie, theme, tag, keys }
+ *                                  keys : Set de clés de progression à réviser
  * @param {string[]} o.kinds        types d'exercices activés
  * @param {number}   o.count        nombre d'exercices visés
  * @param {boolean}  o.useProgress  pondérer par la révision espacée
@@ -89,7 +90,8 @@ export function buildSession({
   const consumedVocab = new Set(); // mots déjà engagés (appariement)
 
   // 1) Exercices écrits à la main : ils passent en premier, ils sont plus riches.
-  if (enabled.has("db-qcm") || enabled.has("db-blanks")) {
+  // (écartés d'une révision ciblée : ils ne sont rattachés à aucune clé)
+  if (!filters.keys && (enabled.has("db-qcm") || enabled.has("db-blanks"))) {
     const fromDb = fromDbRows(dbExercices)
       .filter((e) => enabled.has(e.kind) && matchesDb(e, filters))
       .slice();
@@ -104,7 +106,7 @@ export function buildSession({
   const candidates = [
     ...vocabPool.map((item) => ({ item, source: "vocab" })),
     ...lessonPool.map((item) => ({ item, source: "lesson" })),
-  ];
+  ].filter((c) => !filters.keys || filters.keys.has(sourceKeyOf(c)));
 
   const ordered = useProgress
     ? orderByNeed(candidates, sourceKeyOf, rng)

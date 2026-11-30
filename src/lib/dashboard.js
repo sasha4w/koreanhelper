@@ -127,16 +127,22 @@ export function lastDays(history, n = 14, now = Date.now()) {
 /* ───────────────── Révisions à venir ───────────────── */
 
 export function forecast(items, now = Date.now()) {
-  const out = { now: 0, tomorrow: 0, week: 0 };
-  for (const e of Object.values(items || {})) {
+  const out = { now: 0, tomorrow: 0, week: 0, keys: { now: [], tomorrow: [], week: [] } };
+  const add = (bucket, key) => {
+    out[bucket]++;
+    out.keys[bucket].push(key);
+  };
+  for (const [key, e] of Object.entries(items || {})) {
+    // Exercices écrits à la main : pas révisables à la demande, donc pas comptés.
+    if (key.startsWith("exercice:")) continue;
     if (isDue(e, now)) {
-      out.now++;
+      add("now", key);
       continue;
     }
     const days = BOX_INTERVALS_DAYS[Math.min(e.box, MAX_BOX) - 1] ?? 0;
     const dueAt = (e.lastSeen || 0) + days * DAY;
-    if (dueAt - now <= DAY) out.tomorrow++;
-    else if (dueAt - now <= 7 * DAY) out.week++;
+    if (dueAt - now <= DAY) add("tomorrow", key);
+    else if (dueAt - now <= 7 * DAY) add("week", key);
   }
   return out;
 }
@@ -154,32 +160,39 @@ export function weakest(items, prefix, n = 8) {
 
 /* ───────────────── Badges ───────────────── */
 
+export const BADGE_MAX_LEVEL = 5;
+
+/**
+ * Succès à 5 niveaux. Chaque famille a ses 5 paliers ; `level` compte les
+ * paliers franchis, `target` est le prochain (le dernier une fois au maximum).
+ * Calculés sur les éléments et le record de série, pas sur l'historique
+ * (limité à 90 jours).
+ */
 export function badges(state, { vocabTotal = 0 } = {}) {
   const items = Object.entries(state.items || {});
   const vocab = items.filter(([k]) => k.startsWith("vocab:"));
-  const answers = items.reduce((n, [, e]) => n + (e.seen || 0), 0);
-  const mastered = vocab.filter(([, e]) => e.box >= MAX_BOX).length;
-  const lessonsMastered = items.filter(
-    ([k, e]) => !k.startsWith("vocab:") && !k.startsWith("exercice:") && e.box >= MAX_BOX,
-  ).length;
-  const best = state.streak?.best || 0;
+  const lessons = items.filter(([k]) => /^(grammaire|verbes):/.test(k));
+  const sum = (field) => items.reduce((n, [, e]) => n + (e[field] || 0), 0);
+  const mastered = (list) => list.filter(([, e]) => e.box >= MAX_BOX).length;
+  const flawless = items.filter(([, e]) => e.seen >= 3 && !e.wrong).length;
+  const explored = vocabTotal ? Math.floor((Math.min(vocab.length, vocabTotal) / vocabTotal) * 100) : 0;
+
+  const family = (id, label, unit, value, tiers) => {
+    const level = tiers.filter((t) => value >= t).length;
+    const target = tiers[Math.min(level, tiers.length - 1)];
+    return { id, label, unit, value, level, target, pct: Math.min(100, Math.floor((value / target) * 100)) };
+  };
 
   return [
-    { id: "first", label: "Premier pas", hint: "Répondre à un exercice", got: answers >= 1 },
-    { id: "hundred", label: "Centurion", hint: "100 réponses", got: answers >= 100 },
-    { id: "thousand", label: "Marathonien", hint: "1 000 réponses", got: answers >= 1000 },
-    { id: "seen50", label: "Curieux", hint: "50 mots rencontrés", got: vocab.length >= 50 },
-    { id: "m10", label: "Ça rentre !", hint: "10 mots maîtrisés", got: mastered >= 10 },
-    { id: "m100", label: "Dictionnaire vivant", hint: "100 mots maîtrisés", got: mastered >= 100 },
-    { id: "s3", label: "Régulier", hint: "3 jours d'affilée", got: best >= 3 },
-    { id: "s7", label: "Une semaine !", hint: "7 jours d'affilée", got: best >= 7 },
-    { id: "s30", label: "Inarrêtable", hint: "30 jours d'affilée", got: best >= 30 },
-    { id: "g5", label: "Grammairien", hint: "5 leçons maîtrisées", got: lessonsMastered >= 5 },
-    {
-      id: "half",
-      label: "Mi-parcours",
-      hint: "La moitié du vocabulaire rencontrée",
-      got: vocabTotal > 0 && vocab.length >= vocabTotal / 2,
-    },
+    family("answers", "Marathonien", "réponses", sum("seen"), [1, 100, 500, 1000, 5000]),
+    family("correct", "Dans le mille", "bonnes réponses", sum("correct"), [10, 100, 500, 1000, 3000]),
+    family("streak", "Régulier", "jours d'affilée", state.streak?.best || 0, [3, 7, 14, 30, 100]),
+    family("level", "Ascension", "niveau atteint", levelOf(xpOf(state)).level, [2, 5, 10, 15, 25]),
+    family("seen", "Curieux", "mots rencontrés", vocab.length, [10, 50, 200, 500, 1000]),
+    family("explored", "Explorateur", "% du vocabulaire vu", explored, [10, 25, 50, 75, 100]),
+    family("mastered", "Dictionnaire vivant", "mots maîtrisés", mastered(vocab), [1, 10, 50, 100, 500]),
+    family("lessonsSeen", "Studieux", "leçons travaillées", lessons.length, [1, 10, 30, 60, 100]),
+    family("lessons", "Grammairien", "leçons maîtrisées", mastered(lessons), [1, 5, 15, 30, 60]),
+    family("flawless", "Sans faute", "éléments jamais ratés (3 essais)", flawless, [1, 10, 25, 50, 100]),
   ];
 }

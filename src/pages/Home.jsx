@@ -8,6 +8,7 @@ import { buildSession } from "../lib/exercises/buildSession";
 import {
   Book,
   Brain,
+  Chevron,
   Clock,
   Flame,
   Pencil,
@@ -104,23 +105,45 @@ export default function Home() {
         <p className="subtitle">{lang === "en" ? "Ready for today's review?" : "Prêt·e pour ta révision du jour ?"}</p>
       </header>
 
-      {/* Résumé : le détail est sur la page Progrès */}
-      <div className="home-summary">
-        <span className="home-chip">
-          <Flame /> <strong>{stats.streak.current}</strong>{" "}
-          {lang === "en" ? "day streak" : stats.streak.current > 1 ? "jours d'affilée" : "jour d'affilée"}
+      {/* Série : indicateur seul, volontairement sans allure de bouton */}
+      <p className="home-streak">
+        <Flame />
+        <span>
+          <strong>
+            {stats.streak.current}{" "}
+            {lang === "en" ? "day streak" : stats.streak.current > 1 ? "jours d'affilée" : "jour d'affilée"}
+          </strong>
+          <span>
+            {stats.streak.current > 0
+              ? lang === "en" ? "Keep it going!" : "Continue comme ça !"
+              : lang === "en" ? "Start your streak today!" : "Lance ta série aujourd'hui !"}
+          </span>
         </span>
+      </p>
+
+      {/* Deux boutons : le pied de carte annonce ce que fait le clic */}
+      <div className="home-summary">
         <button
           type="button"
-          className={`home-chip clickable ${showDue ? "active" : ""}`}
+          className={`home-card ${showDue ? "active" : ""}`}
           onClick={() => setShowDue((v) => !v)}
           aria-expanded={showDue}
         >
-          <Clock /> <strong>{stats.due}</strong> {lang === "en" ? "to review" : "à réviser"}
+          <span className="home-card-main">
+            <Clock /> <strong>{stats.due}</strong> {lang === "en" ? "to review" : "à réviser"}
+          </span>
+          <span className="home-card-action">
+            {showDue
+              ? lang === "en" ? "Hide list" : "Masquer la liste"
+              : lang === "en" ? "Show list" : "Voir la liste"}{" "}
+            <Chevron />
+          </span>
         </button>
-        <Link to="/progres" className="home-chip link">
-          <Zap /> {lang === "en" ? "Level" : "Niveau"} <strong>{level}</strong>
-          <span className="home-chip-arrow">
+        <Link to="/progres" className="home-card">
+          <span className="home-card-main">
+            <Zap /> {lang === "en" ? "Level" : "Niveau"} <strong>{level}</strong>
+          </span>
+          <span className="home-card-action">
             {lang === "en" ? "My progress" : "Mes progrès"} <ChevronRight />
           </span>
         </Link>
@@ -167,7 +190,7 @@ export default function Home() {
                   +{dueEntries.length - DUE_VISIBLE} {lang === "en" ? "others" : "autres"}
                 </p>
               )}
-              <Link to="/entrainement" className="btn secondary block">
+              <Link to="/entrainement?revision=now" className="btn secondary block">
                 {lang === "en" ? "Review now" : "Réviser maintenant"}
               </Link>
             </>

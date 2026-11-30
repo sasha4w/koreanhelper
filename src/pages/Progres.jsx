@@ -4,6 +4,7 @@ import { useTables } from "../hooks/useTable";
 import { useAuth } from "../lib/auth/AuthProvider";
 import { getState, getStats, subscribe } from "../lib/progress";
 import {
+  BADGE_MAX_LEVEL,
   TIERS,
   activityGrid,
   badges,
@@ -20,6 +21,7 @@ import {
 import {
   BarChart,
   Calendar,
+  Play,
   Clock,
   Cloud,
   Flame,
@@ -154,8 +156,8 @@ export default function Progres() {
         <h3>
           <BarChart /> Maîtrise
         </h3>
-        <MasteryRow title="Vocabulaire" score={vocabScore} dist={vocabDist} total={vocabKeys.length} />
-        <MasteryRow title="Grammaire & terminaisons" score={lessonScore} dist={lessonDist} total={lessonKeys.length} />
+        <MasteryRow title="Vocabulaire" score={vocabScore} dist={vocabDist} />
+        <MasteryRow title="Grammaire & terminaisons" score={lessonScore} dist={lessonDist} />
         <ul className="pg-legend">
           {TIERS.map((t) => (
             <li key={t}>
@@ -214,10 +216,18 @@ export default function Progres() {
       </section>
 
       {/* ── Révisions à venir ── */}
-      <section className="pg-forecast">
-        <Forecast label="Maintenant" value={due.now} tone="now" />
-        <Forecast label="D'ici demain" value={due.tomorrow} tone="soon" />
-        <Forecast label="Cette semaine" value={due.week} tone="later" />
+      <section className="pg-card">
+        <h3>
+          <Clock /> Mes révisions
+        </h3>
+        <p className="pg-note pg-forecast-help">
+          Mots et leçons à revoir, selon le moment prévu. Touche une case pour lancer une session (longueur réglée dans « S'entraîner »).
+        </p>
+        <div className="pg-forecast">
+          <Forecast label="À revoir maintenant" keys={due.keys.now} tone="now" bucket="now" />
+          <Forecast label="Prévus d'ici demain" keys={due.keys.tomorrow} tone="soon" bucket="tomorrow" />
+          <Forecast label="Prévus cette semaine" keys={due.keys.week} tone="later" bucket="week" />
+        </div>
       </section>
 
       {/* ── Thèmes ── */}
@@ -257,16 +267,27 @@ export default function Progres() {
       {/* ── Badges ── */}
       <section className="pg-card">
         <h3>
-          <Trophy /> Badges <small>{earned.filter((b) => b.got).length}/{earned.length}</small>
+          <Trophy /> Succès{" "}
+          <small>
+            {earned.reduce((n, b) => n + b.level, 0)}/{earned.length * BADGE_MAX_LEVEL} niveaux
+          </small>
         </h3>
         <ul className="pg-badges">
           {earned.map((b) => (
-            <li key={b.id} className={b.got ? "got" : "locked"} data-tip={b.hint}>
+            <li key={b.id} className={`lvl-${b.level}`}>
               <span className="pg-badge-icon">
-                <Trophy filled={b.got} />
+                <Trophy filled={b.level > 0} />
               </span>
               <span className="pg-badge-label">{b.label}</span>
-              <span className="pg-badge-hint">{b.hint}</span>
+              <span className="pg-badge-level">
+                {b.level === BADGE_MAX_LEVEL ? "Niveau max" : `Niveau ${b.level}/${BADGE_MAX_LEVEL}`}
+              </span>
+              <span className="pg-badge-track" aria-hidden="true">
+                <span style={{ "--w": `${b.pct}%` }} />
+              </span>
+              <span className="pg-badge-hint">
+                {b.value.toLocaleString("fr-FR")} / {b.target.toLocaleString("fr-FR")} {b.unit}
+              </span>
             </li>
           ))}
         </ul>
@@ -313,7 +334,7 @@ function Kpi(props) {
   );
 }
 
-function MasteryRow({ title, score, dist, total }) {
+function MasteryRow({ title, score, dist }) {
   return (
     <div className="pg-mastery">
       <div className="pg-mastery-head">
@@ -322,14 +343,7 @@ function MasteryRow({ title, score, dist, total }) {
       </div>
       <div className="pg-stack" role="img" aria-label={TIERS.map((t) => `${TIER_LABELS[t]} ${dist[t]}`).join(", ")}>
         {TIERS.map((t) =>
-          dist[t] ? (
-            <span
-              key={t}
-              className={`tier-${t}`}
-              style={{ flexGrow: dist[t] }}
-              data-tip={`${TIER_LABELS[t]} : ${dist[t]} / ${total}`}
-            />
-          ) : null,
+          dist[t] ? <span key={t} className={`tier-${t}`} style={{ flexGrow: dist[t] }} /> : null,
         )}
       </div>
       <div className="pg-mastery-counts">
@@ -366,12 +380,31 @@ function Bars({ days }) {
   );
 }
 
-function Forecast({ label, value, tone }) {
+const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
+
+/** Tuile cliquable : lance une révision des éléments de la période. */
+function Forecast({ label, keys, tone, bucket }) {
+  const words = keys.filter((k) => k.startsWith("vocab:")).length;
+  const lessons = keys.length - words;
+  const Tag = keys.length ? Link : "div";
   return (
-    <div className={`pg-fc ${tone}`}>
-      <span className="pg-fc-value">{value}</span>
+    <Tag
+      to={keys.length ? `/entrainement?revision=${bucket}` : undefined}
+      className={`pg-fc ${tone}`}
+    >
       <span className="pg-fc-label">{label}</span>
-    </div>
+      <span className="pg-fc-value">{plural(words, "mot")}</span>
+      {lessons > 0 && <span className="pg-fc-sub">+ {plural(lessons, "leçon")}</span>}
+      <span className="pg-fc-action">
+        {keys.length ? (
+          <>
+            <Play /> Réviser
+          </>
+        ) : (
+          "Rien à revoir"
+        )}
+      </span>
+    </Tag>
   );
 }
 

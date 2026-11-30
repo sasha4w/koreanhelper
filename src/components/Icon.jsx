@@ -70,21 +70,3 @@ export const BarChart = icon("bar_chart");
 export const LogOut = icon("logout");
 export const Cloud = icon("cloud_done");
 export const Calendar = icon("calendar_month");
-
-/** Logo de l'app (pas une icône Material : identité visuelle propre). */
-export const Mark = (p) => (
-  <svg
-    viewBox="0 0 24 24"
-    className={`icon icon-mark ${p?.className || ""}`}
-    style={{ width: "1.5em", height: "1.5em" }}
-    aria-hidden="true"
-    focusable="false"
-  >
-    <circle cx="12" cy="12" r="11" fill="var(--violet)" />
-    <path
-      d="M12 5.5A6.5 6.5 0 0 1 12 18.5 3.25 3.25 0 0 1 12 12 3.25 3.25 0 0 0 12 5.5Z"
-      fill="var(--rose)"
-    />
-    <path d="M12 5.5A6.5 6.5 0 0 0 12 18.5" fill="none" stroke="#fff" strokeWidth="0.6" />
-  </svg>
-);
