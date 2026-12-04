@@ -3,7 +3,13 @@ import { Link } from "react-router-dom";
 import ExerciseRunner from "../components/ExerciseRunner";
 import { useTables } from "../hooks/useTable";
 import { useLang } from "../lib/i18n/LangProvider";
-import { getDueEntries, getState, getStats, subscribe } from "../lib/progress";
+import {
+  getDueEntries,
+  getState,
+  getStats,
+  subscribe,
+  withoutOrphans,
+} from "../lib/progress";
 import { buildSession } from "../lib/exercises/buildSession";
 import {
   Book,
@@ -78,10 +84,13 @@ export default function Home() {
     return map;
   }, [data, lang]);
 
-  // `stats` ne sert qu'à déclencher un recalcul : getDueEntries() relit
+  // `stats` ne sert qu'à déclencher un recalcul : getState() relit
   // localStorage directement et ne référence pas `stats` lui-même.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const dueEntries = useMemo(() => getDueEntries(), [stats]);
+  const dueEntries = useMemo(
+    () => getDueEntries(Date.now(), withoutOrphans(getState().items, data.vocabulaire)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [stats, data.vocabulaire],
+  );
 
   if (session) {
     return (
@@ -130,7 +139,7 @@ export default function Home() {
           aria-expanded={showDue}
         >
           <span className="home-card-main">
-            <Clock /> <strong>{stats.due}</strong> {lang === "en" ? "to review" : "à réviser"}
+            <Clock /> <strong>{dueEntries.length}</strong> {lang === "en" ? "to review" : "à réviser"}
           </span>
           <span className="home-card-action">
             {showDue

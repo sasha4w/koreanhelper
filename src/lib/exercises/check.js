@@ -1,4 +1,5 @@
 import { isCorrect, normalizeKo, primaryAnswer } from "../normalize";
+import { koreanAnswers } from "./generators";
 
 /** Types dont la réponse est un choix unique parmi des propositions. */
 export const CHOICE_KINDS = new Set([
@@ -61,7 +62,11 @@ export function progressUpdates(exo, ok, detail = {}) {
     return [...byKey].map(([key, good]) => ({ key, ok: good, easy }));
   }
 
-  const keys = exo.sourceKeys || [exo.sourceKey];
+  // Mauvais synonyme : la grammaire est juste, seul le mot demandé recule
+  const keys =
+    detail.synonymLevel === "no"
+      ? [exo.sourceKey]
+      : exo.sourceKeys || [exo.sourceKey];
   return keys.filter(Boolean).map((key) => ({ key, ok, easy }));
 }
 
@@ -139,9 +144,45 @@ export function checkAnswer(exo, value) {
       }
 
       const ok = isCorrect(value, exo.expected, { lang: exo.lang });
-      return { ok, detail: { given: value } };
+      const synonymLevel = synonymFeedback(exo, value)?.level;
+      return { ok, detail: { given: value, synonymLevel } };
     }
   }
+}
+
+/**
+ * Ce qu'il faut expliquer après une réponse à un mot qui a des synonymes :
+ * la nuance de chacun et, pour une phrase, le verdict sur le mot employé
+ * (`level` absent si la phrase donnée n'est reconnue avec aucun d'eux).
+ *
+ * @returns {null | { notes: {word, nuance}[], level?: "ok"|"meh"|"no",
+ *   word?: string, reason?: string, better?: string[] }}
+ */
+export function synonymFeedback(exo, given) {
+  if (!exo?.nuances) return null;
+  const said = (list) => isCorrect(given, list.join("/"), { lang: "ko" });
+  const notes = exo.nuances;
+
+  for (const v of exo.variants || []) {
+    const natural = v.natural.length > 0 && said(v.natural);
+    if (!natural && !said(v.sentences)) continue;
+    const level = natural ? "ok" : v.level;
+    return {
+      notes,
+      level,
+      word: v.word,
+      reason: level === "ok" ? undefined : v.reason,
+      better: exo.variants.filter((x) => x.level === "ok").map((x) => x.word),
+    };
+  }
+  return { notes };
+}
+
+/** Synonymes de la réponse donnée, à montrer après une réponse juste. */
+export function otherWords(exo, given) {
+  return (exo?.synonyms || []).filter(
+    (word) => !isCorrect(given, koreanAnswers(word), { lang: "ko" }),
+  );
 }
 
 /** Réponse à afficher après correction. */
@@ -153,5 +194,6 @@ export function displayAnswer(exo) {
       .map((b) => b.answer)
       .join(" · ");
   }
-  return exo.lang === "fr" ? primaryAnswer(exo.expected) : exo.expected;
+  if (exo.lang === "fr") return primaryAnswer(exo.expected);
+  return exo.answerLabel || exo.expected;
 }

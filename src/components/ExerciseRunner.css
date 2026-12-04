@@ -228,6 +228,12 @@
   }
 }
 
+.run-nuances {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .run-explanation .icon {
   flex-shrink: 0;
   margin-top: 0.2em;

@@ -55,7 +55,7 @@ export default function Quiz() {
     });
 
     const exercises = selected
-      .map((w) => generator.generate(w, pool, rng))
+      .map((w) => generator.generate(w, pool, rng, { allVocab: words }))
       .filter(Boolean);
 
     if (exercises.length) setSession(exercises);

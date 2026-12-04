@@ -80,6 +80,8 @@ export function buildSession({
     // Mots pour compléter les phrases (le pivot vient du filtre, les autres
     // places peuvent venir de tout le vocabulaire déjà vu)
     vocab: vocab.filter((w) => levelAtMost(w, filters.level)),
+    // Synonymes acceptés à la saisie : aucun filtre, même niveau supérieur
+    allVocab: vocab,
     weightOf: useProgress
       ? (key) => selectionWeight(key, Date.now(), progressState)
       : () => 1,

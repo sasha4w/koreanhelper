@@ -12,6 +12,11 @@ import {
   normTitle,
 } from "./endings";
 import { SLOTS, TEMPLATES } from "./templates";
+import {
+  SYNONYM_GROUPS,
+  SYNONYM_TEMPLATES,
+  synonymGroupsOf,
+} from "./synonyms";
 
 /**
  * Exercices « phrase complète » : plusieurs points de grammaire (particules,
@@ -256,8 +261,8 @@ export function templatesFor(word) {
   );
 }
 
-function sentenceFor(w, rng, ctx) {
-  for (const template of rng.shuffle(templatesFor(w))) {
+function sentenceFor(w, rng, ctx, allowed = () => true) {
+  for (const template of rng.shuffle(templatesFor(w).filter(allowed))) {
     const built = buildSentence(template, w, ctx, rng);
     if (built) return built;
   }
@@ -324,13 +329,124 @@ export const sentenceBlanks = {
   },
 };
 
+/* ───────────────── Phrases à synonymes ───────────────── */
+
+/** Toutes les combinaisons des tournures possibles de chaque partie. */
+const combine = (parts) =>
+  parts
+    .reduce(
+      (acc, options) => acc.flatMap((a) => options.map((o) => [...a, o])),
+      [[]],
+    )
+    .map((chunks) => chunks.filter(Boolean).join(" "));
+
+/**
+ * Exercice « Traduis en coréen » dont un mot est au choix parmi des
+ * synonymes, notés selon la phrase (voir synonyms.js). null si le mot demandé
+ * y serait faux, ou si une leçon manque.
+ */
+export function synonymExercise(template, pivot, ctx) {
+  const group = SYNONYM_GROUPS.find((g) => g.id === template.group);
+  const pivotKey = clean(pivot?.hangul);
+  const fits = group?.words.some(
+    (m) => m.keys.includes(pivotKey) && template.ratings[m.word]?.[0] !== "no",
+  );
+  if (!fits) return null;
+
+  const lessons = ctx?.lessons || [];
+  const usedLessons = [];
+  const labels = [];
+
+  const verbForms = (dict, pos, id) => {
+    const verb = analyzeVerb(dict, pos);
+    const ending = verb && resolveEnding(id, lessons, pos, verb);
+    const forms = ending ? acceptedForms(verb, ending.rule) : [];
+    if (!forms.length) return null;
+    usedLessons.push(ending.lesson);
+    labels.push(ending.label);
+    return forms;
+  };
+
+  const synForms = (part, word) => {
+    if (part.ending) return verbForms(word, group.pos, part.ending);
+    if (!part.g) return [word];
+    const main = resolveParticle(part.g, lessons);
+    if (!main) return null;
+    usedLessons.push(main.lesson);
+    labels.push(main.label);
+    // `also` : autres particules justes ici, sans leçon requise
+    const others = (part.also || []).map((g) =>
+      attachParticle(word, PARTICLES.find((p) => p.id === g.alt).rule),
+    );
+    return [...new Set([main.apply(word), ...others])];
+  };
+
+  const sentencesFor = (word) => {
+    const parts = template.parts.map((part) => {
+      if (part.syn) return synForms(part, word);
+      if (part.verb) return verbForms(part.verb, part.pos || "verb", part.ending);
+      return [].concat(part.text);
+    });
+    return parts.every(Boolean) ? combine(parts) : null;
+  };
+
+  const variants = [];
+  for (const m of group.words) {
+    const [level, reason, extra] = template.ratings[m.word];
+    const sentences = sentencesFor(m.word);
+    const natural = extra?.natural ? sentencesFor(extra.natural) : [];
+    if (!sentences || !natural) return null;
+    variants.push({ word: m.word, level, reason, sentences, natural });
+  }
+
+  const accepted = variants.flatMap((v) => [
+    ...v.natural,
+    ...(v.level === "no" ? [] : v.sentences),
+  ]);
+  const best = variants.filter((v) => v.level === "ok").map((v) => v.sentences[0]);
+  const avec = [...template.avec, `« ${group.label} » (à toi de choisir le mot)`];
+
+  return {
+    id: `sentence-build:${template.id}:${pivot.id}`,
+    kind: "sentence-build",
+    level: String(pivot.level),
+    prompt: "Traduis en coréen",
+    promptSub: `Avec : ${avec.join(" · ")}`,
+    question: template.fr,
+    expected: [...new Set(accepted)].join("/"),
+    answerLabel: best.join(" / "),
+    variants,
+    nuances: group.words.map(({ word, nuance }) => ({ word, nuance })),
+    lang: "ko",
+    assistHint: [...new Set(labels)].join(" · ") || undefined,
+    reveal: best[0],
+    tag: "Phrase complète",
+    sourceKey: vocabKey(pivot),
+    sourceKeys: [...new Set([vocabKey(pivot), ...usedLessons.map(lessonKey)])],
+  };
+}
+
+function synonymExerciseFor(w, rng, ctx) {
+  const ids = synonymGroupsOf(w?.hangul).map((g) => g.id);
+  const templates = SYNONYM_TEMPLATES.filter((t) => ids.includes(t.group));
+  for (const template of rng.shuffle(templates)) {
+    const exo = synonymExercise(template, w, ctx);
+    if (exo) return exo;
+  }
+  return null;
+}
+
 /* ───────────────── 12. Construire la phrase ───────────────── */
 
 export const sentenceBuild = {
   kind: "sentence-build",
   source: "vocab",
   generate(w, pool, rng, ctx) {
-    const s = sentenceFor(w, rng, ctx);
+    const synonym = synonymExerciseFor(w, rng, ctx);
+    if (synonym) return synonym;
+    // Les modèles qui imposent en coréen un mot à synonymes restent réservés
+    // aux phrases à trous : ici, les phrases à synonymes les remplacent.
+    const s = sentenceFor(w, rng, ctx, (t) => !t.blanksOnly);
     if (!s) return null;
 
     const ingredients = s.pieces

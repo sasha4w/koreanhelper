@@ -258,9 +258,24 @@ export function isMasteredNotDue(sourceKey, now = Date.now(), state = read()) {
   return Boolean(entry && entry.box >= MAX_BOX && !isDue(entry, now));
 }
 
+/**
+ * Écarte la progression des mots qui n'existent plus dans la table
+ * vocabulaire (doublons retirés), sans rien effacer du stockage.
+ * Vocabulaire absent ou vide (chargement, hors ligne) : rien n'est écarté.
+ */
+export function withoutOrphans(items, vocab) {
+  if (!vocab?.length) return items;
+  const known = new Set(vocab.map((w) => `vocab:${w.id}`));
+  return Object.fromEntries(
+    Object.entries(items).filter(
+      ([key]) => !key.startsWith("vocab:") || known.has(key),
+    ),
+  );
+}
+
 /** Items dus, triés du plus urgent (le plus raté) au moins urgent. */
-export function getDueEntries(now = Date.now()) {
-  return Object.entries(read().items)
+export function getDueEntries(now = Date.now(), items = read().items) {
+  return Object.entries(items)
     .filter(([, e]) => isDue(e, now))
     .map(([key, entry]) => ({ key, entry }))
     .sort((a, b) => {

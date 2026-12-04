@@ -13,6 +13,7 @@ import {
   verbPos,
 } from "./endings";
 import { sentenceBlanks, sentenceBuild } from "./sentences";
+import { synonymGroupsOf } from "./synonyms";
 
 /**
  * Chaque générateur : { kind, source, generate(pivot, pool, rng, ctx) -> Exercise|null }
@@ -102,18 +103,44 @@ export function koreanAnswers(hangul) {
   return [...out].join("/");
 }
 
+/**
+ * Le mot demandé et ses synonymes : les autres mots coréens qui ont exactement
+ * la même traduction. Une précision différente (« rose (fleur) » / « rose
+ * (couleur) ») signale des sens différents : pas de regroupement.
+ */
+function synonymGroup(w, words) {
+  const fr = normalizeKey(w.fr);
+  const byHangul = new Map([[normalizeKey(w.hangul), w.hangul.trim()]]);
+  for (const x of words) {
+    if (!hasWord(x) || normalizeKey(x.fr) !== fr) continue;
+    const key = normalizeKey(x.hangul);
+    if (!byHangul.has(key)) byHangul.set(key, x.hangul.trim());
+  }
+  return [...byHangul.values()];
+}
+
 const frToKo = {
   kind: "fr-to-ko",
   source: "vocab",
-  generate(w) {
+  generate(w, pool, rng, ctx) {
     if (!hasWord(w)) return null;
+    // Tout le vocabulaire si possible : un synonyme vient souvent d'un autre
+    // chapitre ou niveau que le mot demandé.
+    const words = synonymGroup(w, ctx?.allVocab || pool || []);
+    const shared = words.length > 1;
     return {
       id: uid("fr-to-ko", w.id),
       kind: "fr-to-ko",
       level: String(w.level),
       prompt: "Écris ce mot en coréen",
       question: w.fr,
-      expected: koreanAnswers(w.hangul),
+      expected: koreanAnswers(words.join("/")),
+      synonyms: shared ? words : undefined,
+      answerLabel: shared ? words.join(" / ") : undefined,
+      nuances: synonymGroupsOf(w.hangul)[0]?.words.map(({ word, nuance }) => ({
+        word,
+        nuance,
+      })),
       lang: "ko",
       hint: wordHint(w),
       reveal: w.hangul,

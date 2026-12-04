@@ -5,7 +5,9 @@ import {
   displayAnswer,
   emptyAnswer,
   isAnswerReady,
+  otherWords,
   progressUpdates,
+  synonymFeedback,
 } from "../lib/exercises/check";
 import { recordAnswer, recordSession } from "../lib/progress";
 import { DEFAULT_KIND_ICON, KIND_ICONS, KIND_LABELS } from "../lib/constants";
@@ -228,6 +230,8 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
   // Pour "grammar-qcm", la réponse est révélée juste au-dessus de la question
   // par ExerciseCard lui-même : pas de doublon en bas de carte pour ce type.
   const showBottomAnswer = submitted && !ok && exo.kind !== "grammar-qcm";
+  const alsoAccepted = submitted && ok ? otherWords(exo, value) : [];
+  const synonym = submitted ? synonymFeedback(exo, value) : null;
 
   return (
     <>
@@ -287,6 +291,15 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
           </p>
         )}
 
+        {alsoAccepted.length > 0 && (
+          <p className="run-answer">
+            Correct. {alsoAccepted.length > 1 ? "Autres mots" : "Autre mot"} :{" "}
+            <strong>{alsoAccepted.join(" · ")}</strong>
+          </p>
+        )}
+
+        {synonym && <SynonymNotes {...synonym} />}
+
         {submitted && exo.explanation && (
           <p className="run-explanation">
             <BookOpen /> {exo.explanation}
@@ -318,6 +331,35 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
         </button>
       </div>
     </>
+  );
+}
+
+/** Verdict sur le mot choisi, puis la nuance de chaque synonyme. */
+function SynonymNotes({ level, word, reason, better, notes }) {
+  return (
+    <div className="run-explanation">
+      <BookOpen />
+      <div>
+        {level === "meh" && (
+          <p>
+            Correct, mais ici on dit plutôt <strong>{better.join(" ou ")}</strong>{" "}
+            que {word}. {reason}
+          </p>
+        )}
+        {level === "no" && (
+          <p>
+            <strong>{word}</strong> ne convient pas ici. {reason}
+          </p>
+        )}
+        <ul className="run-nuances">
+          {notes.map((n) => (
+            <li key={n.word}>
+              <strong>{n.word}</strong> : {n.nuance}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
   );
 }
 

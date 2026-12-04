@@ -89,6 +89,7 @@ for (const key of Object.keys(SLOTS)) {
 
 /**
  * fr : traduction guide, {slot} remplacé par la glose française du mot.
+ * blanksOnly : pas de « Traduis en coréen » (voir synonyms.js).
  * verb.fr : la forme française du verbe telle qu'elle apparaît dans `fr`.
  */
 export const TEMPLATES = [
@@ -224,6 +225,7 @@ export const TEMPLATES = [
   },
   {
     id: "if-rain-read",
+    blanksOnly: true,
     fr: "S'il pleut, je lirai {book} à {placeRead}.",
     parts: [
       { text: "비가" },
@@ -263,6 +265,7 @@ export const TEMPLATES = [
   },
   {
     id: "may-use",
+    blanksOnly: true,
     fr: "Est-ce que je peux utiliser {device} à {placeRead} ?",
     parts: [
       { slot: "placeRead", g: G.eseo },
@@ -363,6 +366,7 @@ export const TEMPLATES = [
   },
   {
     id: "lets-eat",
+    blanksOnly: true,
     fr: "(style formel) Mangeons {food} ensemble à {placeEat}.",
     parts: [
       { slot: "placeEat", g: G.eseo },

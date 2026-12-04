@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTables } from "../hooks/useTable";
 import { useAuth } from "../lib/auth/AuthProvider";
-import { getState, getStats, subscribe } from "../lib/progress";
+import { getState, getStats, subscribe, withoutOrphans } from "../lib/progress";
 import {
   BADGE_MAX_LEVEL,
   TIERS,
@@ -94,9 +94,11 @@ export default function Progres() {
   const lessonScore = masteryScore(lessonKeys, items);
   const grid = activityGrid(state.history);
   const days = lastDays(state.history);
-  const due = forecast(items);
+  // Sans les mots retirés de la base : ni comptés, ni proposés.
+  const liveItems = withoutOrphans(items, vocab);
+  const due = forecast(liveItems);
   const themes = useMemo(() => byTheme(vocab, items), [vocab, items]);
-  const weakWords = weakest(items, "vocab:");
+  const weakWords = weakest(liveItems, "vocab:");
   const weakLessons = [...weakest(items, "grammaire:", 4), ...weakest(items, "verbes:", 4)]
     .sort((a, b) => b.failRate - a.failRate)
     .slice(0, 6);

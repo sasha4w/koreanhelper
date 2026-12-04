@@ -6,15 +6,25 @@ import { buildSession, ALL_KINDS } from "../src/lib/exercises/buildSession.js";
 import { isCorrect } from "../src/lib/normalize.js";
 import {
   checkAnswer,
+  displayAnswer,
+  otherWords,
+  synonymFeedback,
   emptyAnswer,
   progressUpdates,
 } from "../src/lib/exercises/check.js";
+import {
+  SYNONYM_GROUPS,
+  SYNONYM_TEMPLATES,
+} from "../src/lib/exercises/synonyms.js";
+import { synonymExercise } from "../src/lib/exercises/sentences.js";
 import {
   mergeStates,
   nextBox,
   recordAnswer,
   reset,
   selectionWeight,
+  getDueEntries,
+  withoutOrphans,
 } from "../src/lib/progress.js";
 import {
   activityGrid,
@@ -374,6 +384,116 @@ check(
   check("homonymes : jamais un autre sens de 쓰다 parmi les choix ni en double", clash === 0, `${clash}`);
 }
 
+/* ── 7c. Synonymes : même traduction, plusieurs mots coréens acceptés ── */
+{
+  const sell = { id: 960, hangul: "팔다", fr: "vendre", type: "동사", level: 1, chapitre: 15, partie: 1 };
+  const market = { id: 961, hangul: "판매하다", fr: "vendre", type: "동사", level: 2, chapitre: 14, partie: 1 };
+  const flower = { id: 962, hangul: "장미", fr: "rose (fleur)", type: "명사", level: 1 };
+  const pink = { id: 963, hangul: "분홍색", fr: "rose (couleur)", type: "명사", level: 1 };
+  const rain = { id: 964, hangul: "비가 오다", fr: "pleuvoir", type: "동사", level: 1 };
+  const rainAgain = { ...rain, id: 965 };
+  const words = [sell, market, flower, pink, rain, rainAgain];
+  const gen = GENERATORS_BY_KIND["fr-to-ko"];
+  const ask = (w) => gen.generate(w, [w], makeRng(1), { allVocab: words });
+
+  const exo = ask(sell);
+  check("synonymes : le mot demandé est accepté", checkAnswer(exo, "팔다").ok);
+  check("synonymes : l'autre mot est accepté (hors chapitre)", checkAnswer(exo, "판매하다").ok);
+  check("synonymes : progression sur le mot demandé", exo.sourceKey === "vocab:960");
+  check("synonymes : après 팔다, on montre 판매하다", otherWords(exo, "팔다").join() === "판매하다");
+  check("synonymes : après 판매하다, on montre 팔다", otherWords(exo, "판매하다").join() === "팔다");
+  check("synonymes : correction lisible", displayAnswer(exo) === "팔다 / 판매하다", displayAnswer(exo));
+  check("synonymes : précision différente, sens différent", !checkAnswer(ask(flower), "분홍색").ok);
+  check("synonymes : doublon exact, pas d'« autre mot »", otherWords(ask(rain), "비가 오다").length === 0);
+  check("synonymes : mot seul, rien de plus", otherWords(ask(flower), "장미").length === 0);
+  check("synonymes : repli sur le pool sans contexte", checkAnswer(gen.generate(sell, [sell, market], makeRng(1)), "판매하다").ok);
+
+  const session = buildSession({
+    vocab: words,
+    filters: { level: 1, chapitre: 15, partie: 1 },
+    kinds: ["fr-to-ko"],
+    count: 1,
+    useProgress: false,
+    seed: 1,
+  });
+  check("synonymes : session filtrée, mot d'un autre niveau accepté", checkAnswer(session[0], "판매하다").ok);
+}
+
+/* ── 7d. Synonymes en contexte : naturel / moins naturel / faux ici ── */
+{
+  const g = (title, i) => ({ id: 500 + i, level: 1, title, examples: [], __table: "grammaire" });
+  const v = (title, i) => ({ id: 600 + i, level: 1, title, examples: [], __table: "verbes" });
+  const allLessons = [
+    ...["을/를", "이/가", "한테"].map(g),
+    ...["-아요/어요", "-았어요/었어요", "-(으)ㄹ 거예요", "-(으)면", "-(으)세요", "-아/어도 되다", "-고 싶어요", "-ㅂ시다/읍시다", "-습니다/ㅂ니다"].map(v),
+  ];
+  const words = SYNONYM_GROUPS.flatMap((group) => group.words.map((m) => m.keys[0]));
+  const dictVocab = [...new Set(words)].map((hangul, i) => ({ id: 2000 + i, hangul, fr: "x", level: 1 }));
+  const ctx = { lessons: allLessons, vocab: dictVocab };
+  const word = (hangul) => dictVocab.find((w) => w.hangul === hangul);
+  const template = (tid) => SYNONYM_TEMPLATES.find((t) => t.id === tid);
+  const exoFor = (tid, hangul) =>
+    synonymExercise(template(tid), word(hangul), ctx, makeRng(1));
+
+  check("contexte : 16 groupes", SYNONYM_GROUPS.length === 16, `${SYNONYM_GROUPS.length}`);
+
+  const broken = [];
+  for (const t of SYNONYM_TEMPLATES) {
+    const group = SYNONYM_GROUPS.find((x) => x.id === t.group);
+    for (const m of group.words)
+      if (!t.ratings[m.word]) broken.push(`${t.id} : ${m.word} non noté`);
+    for (const [w, [level, reason]] of Object.entries(t.ratings))
+      if (level !== "ok" && !reason) broken.push(`${t.id} : ${w} sans explication`);
+    const pivot = group.words.find((m) => t.ratings[m.word]?.[0] === "ok");
+    const exo = synonymExercise(t, word(pivot.keys[0]), ctx, makeRng(1));
+    if (exo?.variants.length !== group.words.length) broken.push(`${t.id} : phrase incomplète`);
+  }
+  check("contexte : chaque phrase note et construit chaque mot", broken.length === 0, broken.join(" | "));
+  check(
+    "contexte : chaque groupe a une phrase",
+    SYNONYM_GROUPS.every((x) => SYNONYM_TEMPLATES.some((t) => t.group === x.id)),
+  );
+
+  const phone = exoFor("syn-utiliser-ici", "(물건을) 쓰다");
+  const say = (exo, given) => ({ ok: checkAnswer(exo, given).ok, level: synonymFeedback(exo, given)?.level });
+  check("contexte : naturel accepté", say(phone, "여기에서 휴대폰을 써도 돼요?").ok);
+  check("contexte : autre mot naturel", say(phone, "여기에서 휴대폰을 사용해도 돼요").level === "ok");
+  const meh = say(phone, "여기에서 휴대폰을 이용해도 돼요");
+  check("contexte : moins naturel accepté et signalé", meh.ok && meh.level === "meh");
+  check(
+    "contexte : on propose les mots naturels",
+    synonymFeedback(phone, "여기에서 휴대폰을 이용해도 돼요").better.join() === "쓰다,사용하다",
+  );
+
+  const subway = exoFor("syn-utiliser-metro", "이용하다");
+  const wrong = say(subway, "지하철을 자주 써요");
+  check("contexte : faux ici refusé et expliqué", !wrong.ok && wrong.level === "no");
+  check("contexte : réponse affichée = mots naturels seulement", displayAnswer(subway) === "지하철을 자주 이용해요", displayAnswer(subway));
+  check("contexte : le mot à choisir n'est pas donné en coréen", !/이용|사용|쓰/.test(subway.promptSub), subway.promptSub);
+  check("contexte : faute ailleurs, aucun verdict sur le mot", synonymFeedback(subway, "버스를 타요")?.level === undefined);
+  check("contexte : nuances disponibles", synonymFeedback(subway, "x").notes.length === 3);
+
+  const upd = progressUpdates(subway, false, checkAnswer(subway, "지하철을 자주 써요").detail);
+  check("contexte : mauvais mot, seul le mot demandé recule", upd.map((u) => u.key).join() === subway.sourceKey, upd.map((u) => u.key).join());
+
+  check("contexte : « 도우세요 » refusé", !checkAnswer(exoFor("syn-aider-moi", "도와주다"), "도우세요").ok);
+  check("contexte : particule suit le mot", checkAnswer(exoFor("syn-telephone", "휴대폰"), "휴대전화를 사고 싶어요").ok);
+  check("contexte : verbe à sujet", checkAnswer(exoFor("syn-pleuvoir", "비가 오다"), "비가 내리면 집에서 책을 읽을 거예요").ok);
+  check("contexte : « 다운로드 받았어요 » naturel", say(exoFor("syn-telecharger", "다운로드하다"), "앱을 다운로드 받았어요").level === "ok");
+
+  const picked = sentenceBuild.generate(word("이용하다"), dictVocab, makeRng(4), ctx);
+  check("contexte : « Traduis » utilise les phrases à synonymes", picked?.variants?.length === 3, picked?.id);
+  let offeredWrong = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const e = sentenceBuild.generate(word("손님"), dictVocab, makeRng(seed), ctx);
+    if (e?.id.includes("syn-client-societe")) offeredWrong++;
+  }
+  check("contexte : jamais une phrase où le mot demandé est faux", offeredWrong === 0, `${offeredWrong}`);
+
+  const alone = GENERATORS_BY_KIND["fr-to-ko"].generate(word("이용하다"), dictVocab, makeRng(1), { allVocab: dictVocab });
+  check("mot seul : nuances du groupe", synonymFeedback(alone, "이용하다")?.notes.length === 3);
+}
+
 /* ── 8. Progression : boîtes ── */
 check("juste : +1", nextBox(1, true) === 2);
 check("juste : plafond 5", nextBox(5, true) === 5);
@@ -596,6 +716,25 @@ check(
     d.stats === null,
 );
 check("diff : premier envoi = tout", diffForServer(fromRows, emptySnapshot()).items.length === 2);
+
+/* ── Mots retirés de la base mais encore dans la progression locale ── */
+const stored = {
+  "vocab:1": { box: 1, seen: 1, correct: 0, wrong: 1, lastSeen: 5 },
+  "vocab:999": { box: 1, seen: 1, correct: 0, wrong: 1, lastSeen: 5 },
+  "grammaire:7": { box: 1, seen: 1, correct: 1, wrong: 0, lastSeen: 5 },
+};
+const dueKeys = (items) =>
+  getDueEntries(Date.now(), items).map((d) => d.key).sort().join();
+check(
+  "orphelins : un mot absent de la base n'est plus à réviser",
+  dueKeys(withoutOrphans(stored, [{ id: 1 }])) === "grammaire:7,vocab:1",
+);
+check(
+  "orphelins : vocabulaire pas encore chargé = rien n'est filtré",
+  [undefined, []].every(
+    (v) => dueKeys(withoutOrphans(stored, v)) === "grammaire:7,vocab:1,vocab:999",
+  ),
+);
 
 console.log(
   failures === 0

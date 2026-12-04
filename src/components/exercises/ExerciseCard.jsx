@@ -71,7 +71,13 @@ function InputBody({ exo, value, onChange, onSubmit, submitted }) {
         type="text"
         value={text}
         onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && onSubmit()}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return;
+          // Sans ça, la même frappe « clique » le bouton Suivant, qui prend le
+          // focus à la validation : la correction ne s'affiche jamais.
+          e.preventDefault();
+          onSubmit();
+        }}
         disabled={submitted}
         placeholder={placeholder}
         autoComplete="off"
@@ -157,6 +163,7 @@ function BlanksBody({ exo, value, onChange, onSubmit, submitted, detail }) {
 
   const handleKey = (e, index) => {
     if (e.key !== "Enter") return;
+    e.preventDefault(); // même raison que pour la saisie simple
     if (submitted) return onSubmit();
     const nextBlank = blanks.find((b) => b.index > index);
     if (nextBlank) refs.current[nextBlank.index]?.focus();
