@@ -1,5 +1,14 @@
+import {
+  MASTERED_DAYS,
+  Rating,
+  normalizeEntry,
+  ratingFor,
+  review,
+  tierOf,
+} from "./fsrs";
+
 /**
- * Progression locale (localStorage) — système de Leitner à 5 boîtes.
+ * Progression locale (localStorage) — répétition espacée FSRS (voir fsrs.js).
  * Tout est enveloppé dans des try/catch : navigation privée, quota plein
  * ou stockage désactivé ne doivent jamais casser une session de révision.
  */
@@ -8,10 +17,6 @@
 export const GUEST_KEY = "kh:progress:v1";
 let KEY = GUEST_KEY;
 const DAY = 24 * 60 * 60 * 1000;
-
-/** Intervalle avant re-présentation, par boîte (index = box - 1). */
-export const BOX_INTERVALS_DAYS = [0, 1, 3, 7, 21];
-export const MAX_BOX = BOX_INTERVALS_DAYS.length;
 
 const EMPTY = () => ({
   items: {},
@@ -131,57 +136,60 @@ const dayKey = (ts = Date.now()) => new Date(ts).toISOString().slice(0, 10);
 /* ───────────────── Enregistrement d'une réponse ───────────────── */
 
 /**
- * Boîte maximale atteignable avec un exercice « facile » (QCM, appariement) :
- * reconnaître un mot parmi 4 ne prouve pas qu'on sait le produire. Pour aller
- * au-delà (presque acquis → maîtrisé), il faut réussir un exercice de saisie.
- */
-export const EASY_MAX_BOX = 3;
-
-/**
- * Boîte suivante après une réponse.
- *  - juste : +1 (plafonné à EASY_MAX_BOX si l'exercice est facile, sans
- *    jamais faire redescendre un mot déjà plus haut)
- *  - faux  : −1, ou −2 depuis « presque acquis » / « maîtrisé » (boîte ≥ 4),
- *    au lieu de l'ancien retour brutal en boîte 1
- */
-export function nextBox(box, ok, { easy = false } = {}) {
-  const current = Math.min(Math.max(box || 1, 1), MAX_BOX);
-  if (ok) {
-    if (easy && current >= EASY_MAX_BOX) return current;
-    return Math.min(current + 1, easy ? EASY_MAX_BOX : MAX_BOX);
-  }
-  return Math.max(1, current - (current >= 4 ? 2 : 1));
-}
-
-/**
+ * Enregistre une réponse et replanifie l'élément avec FSRS.
+ * Exception : une reconnaissance juste (QCM…) sur un élément déjà maîtrisé
+ * ne bouge pas le calendrier — elle ne prouve pas qu'on sait le produire.
+ *
  * @param {string} sourceKey ex. "vocab:123"
  * @param {boolean} ok
  * @param {{ easy?: boolean }} [opts] easy : exercice de reconnaissance (QCM…)
+ * @returns l'entrée d'avant la réponse (null si jamais vu), pour « C'était facile »
  */
-export function recordAnswer(sourceKey, ok, opts = {}) {
-  if (!sourceKey) return;
+export function recordAnswer(sourceKey, ok, { easy = false } = {}) {
+  if (!sourceKey) return null;
   const state = read();
   const now = Date.now();
-  const prev = state.items[sourceKey] || {
-    seen: 0,
-    correct: 0,
-    wrong: 0,
-    box: 1,
-    lastSeen: null,
-  };
+  const raw = state.items[sourceKey] || null;
+  const prev = normalizeEntry(raw, now);
 
-  const box = nextBox(prev.box, ok, opts);
+  const keepSchedule = ok && easy && prev && prev.stability >= MASTERED_DAYS;
+  const scheduled = keepSchedule ? prev : review(prev, ratingFor(ok, easy), now);
 
   write({
     ...state,
     items: {
       ...state.items,
       [sourceKey]: {
-        seen: prev.seen + 1,
-        correct: prev.correct + (ok ? 1 : 0),
-        wrong: prev.wrong + (ok ? 0 : 1),
-        box,
+        ...scheduled,
+        seen: (prev?.seen || 0) + 1,
+        correct: (prev?.correct || 0) + (ok ? 1 : 0),
+        wrong: (prev?.wrong || 0) + (ok ? 0 : 1),
         lastSeen: now,
+      },
+    },
+  });
+  return raw;
+}
+
+/**
+ * « C'était facile » : refait la dernière révision avec la note Easy, à
+ * partir de l'entrée d'avant la réponse. Les compteurs ne bougent pas.
+ */
+export function upgradeToEasy(sourceKey, previousEntry) {
+  const state = read();
+  const current = state.items[sourceKey];
+  if (!current) return;
+  const upgraded = review(previousEntry, Rating.Easy, Date.now());
+  write({
+    ...state,
+    items: {
+      ...state.items,
+      [sourceKey]: {
+        ...upgraded,
+        seen: current.seen,
+        correct: current.correct,
+        wrong: current.wrong,
+        lastSeen: current.lastSeen,
       },
     },
   });
@@ -218,11 +226,10 @@ export function recordSession({ count, score }) {
 
 /* ───────────────── Lecture ───────────────── */
 
-/** Un item est « dû » si l'intervalle de sa boîte est écoulé. */
+/** Un item est « dû » quand sa date de révision FSRS est passée. */
 export function isDue(entry, now = Date.now()) {
-  if (!entry || !entry.lastSeen) return true;
-  const days = BOX_INTERVALS_DAYS[Math.min(entry.box, MAX_BOX) - 1] ?? 0;
-  return now - entry.lastSeen >= days * DAY;
+  if (!entry) return true;
+  return normalizeEntry(entry, now).due <= now;
 }
 
 export function getEntry(sourceKey) {
@@ -230,32 +237,33 @@ export function getEntry(sourceKey) {
 }
 
 /**
- * Poids de tirage d'un item hors révision due, par boîte (index = box - 1) :
+ * Poids de tirage d'un item pas encore dû, par palier de maîtrise :
  * plus un mot est acquis, plus il se fait rare dans les tirages aléatoires.
  */
-export const NOT_DUE_WEIGHTS = [0.5, 0.3, 0.15, 0.08, 0.03];
+export const NOT_DUE_WEIGHTS = { learning: 0.5, almost: 0.15, mastered: 0.03 };
 
 /**
  * Poids de tirage d'un item (tirage pondéré, voir buildSession) :
  *  - jamais vu        → 1
- *  - dû               → 1.5 à ~3.5 selon le taux d'échec (révisions d'abord)
- *  - pas encore dû    → NOT_DUE_WEIGHTS[box - 1] (0.5 → 0.03)
+ *  - dû               → 1.5 à ~3.5 selon le taux d'échec (révisions d'abord),
+ *                       un peu moins si l'élément est stable
+ *  - pas encore dû    → NOT_DUE_WEIGHTS[palier] (0.5 → 0.03)
  */
 export function selectionWeight(sourceKey, now = Date.now(), state = read()) {
-  const entry = state.items[sourceKey];
-  if (!entry) return 1;
-  const box = Math.min(Math.max(entry.box || 1, 1), MAX_BOX);
-  if (isDue(entry, now)) {
+  const raw = state.items[sourceKey];
+  if (!raw) return 1;
+  const entry = normalizeEntry(raw, now);
+  if (entry.due <= now) {
     const failRate = entry.seen ? entry.wrong / entry.seen : 0;
-    return 1.5 + failRate * 2 - (box - 1) * 0.1;
+    return 1.5 + failRate * 2 - 0.1 * Math.min(entry.stability / 5, 4);
   }
-  return NOT_DUE_WEIGHTS[box - 1];
+  return NOT_DUE_WEIGHTS[tierOf(entry)] ?? 1;
 }
 
-/** Item maîtrisé (boîte max) et pas encore à revoir. */
+/** Item maîtrisé et pas encore à revoir. */
 export function isMasteredNotDue(sourceKey, now = Date.now(), state = read()) {
   const entry = state.items[sourceKey];
-  return Boolean(entry && entry.box >= MAX_BOX && !isDue(entry, now));
+  return Boolean(entry && tierOf(entry) === "mastered" && !isDue(entry, now));
 }
 
 /**
@@ -281,7 +289,10 @@ export function getDueEntries(now = Date.now(), items = read().items) {
     .sort((a, b) => {
       const failA = a.entry.seen ? a.entry.wrong / a.entry.seen : 0;
       const failB = b.entry.seen ? b.entry.wrong / b.entry.seen : 0;
-      return failB - failA || a.entry.box - b.entry.box;
+      return (
+        failB - failA ||
+        normalizeEntry(a.entry, now).due - normalizeEntry(b.entry, now).due
+      );
     });
 }
 
@@ -291,7 +302,7 @@ export function getStats() {
   const now = Date.now();
 
   const due = entries.filter(([, e]) => isDue(e, now)).length;
-  const mastered = entries.filter(([, e]) => e.box >= MAX_BOX).length;
+  const mastered = entries.filter(([, e]) => tierOf(e) === "mastered").length;
   const seen = entries.length;
   const totalAnswers = entries.reduce((n, [, e]) => n + e.seen, 0);
   const totalCorrect = entries.reduce((n, [, e]) => n + e.correct, 0);

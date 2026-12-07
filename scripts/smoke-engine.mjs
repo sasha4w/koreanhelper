@@ -18,12 +18,14 @@ import {
 } from "../src/lib/exercises/synonyms.js";
 import { synonymExercise } from "../src/lib/exercises/sentences.js";
 import {
+  getDueEntries,
+  getState,
   mergeStates,
-  nextBox,
   recordAnswer,
+  replaceState,
   reset,
   selectionWeight,
-  getDueEntries,
+  upgradeToEasy,
   withoutOrphans,
 } from "../src/lib/progress.js";
 import {
@@ -556,16 +558,45 @@ check("Easy : plus stable que Good", easyReview.stability > good.stability);
 const fresh = review(null, Rating.Good, T0);
 check("carte neuve : Good la fait entrer en apprentissage", fresh.reps === 1 && fresh.due > T0);
 
-/* ── 8. Progression : boîtes ── */
-check("juste : +1", nextBox(1, true) === 2);
-check("juste : plafond 5", nextBox(5, true) === 5);
-check("faux : −1 depuis boîte 3", nextBox(3, false) === 2);
-check("faux : −2 depuis boîte 5", nextBox(5, false) === 3);
-check("faux : −2 depuis boîte 4", nextBox(4, false) === 2);
-check("faux : plancher 1", nextBox(1, false) === 1);
-check("facile : monte jusqu'à 3", nextBox(2, true, { easy: true }) === 3);
-check("facile : bloqué à 3", nextBox(3, true, { easy: true }) === 3);
-check("facile : ne fait pas redescendre", nextBox(5, true, { easy: true }) === 5);
+/* ── 8. Progression : réponses enregistrées avec FSRS ── */
+reset();
+replaceState({
+  items: { "vocab:1": fromLeitner({ box: 5, seen: 9, correct: 9, wrong: 0, lastSeen: Date.now() - DAY_MS }) },
+});
+const beforeEasy = getState().items["vocab:1"];
+const returned = recordAnswer("vocab:1", true, { easy: true });
+const afterEasy = getState().items["vocab:1"];
+check(
+  "reconnaissance sur un élément maîtrisé : calendrier inchangé",
+  afterEasy.due === beforeEasy.due &&
+    afterEasy.stability === beforeEasy.stability &&
+    afterEasy.seen === beforeEasy.seen + 1 &&
+    afterEasy.correct === beforeEasy.correct + 1,
+);
+check("recordAnswer renvoie l'entrée précédente", JSON.stringify(returned) === JSON.stringify(beforeEasy));
+recordAnswer("vocab:1", false);
+const afterMiss = getState().items["vocab:1"];
+check(
+  "erreur sur un élément maîtrisé : lapses + 1, n'est plus maîtrisé",
+  afterMiss.lapses === beforeEasy.lapses + 1 && tierOf(afterMiss) !== "mastered" && afterMiss.wrong === 1,
+);
+check("entrée enregistrée sans boîte", !("box" in afterMiss));
+
+reset();
+const prevNew = recordAnswer("vocab:2", true, { easy: false });
+const afterGood = getState().items["vocab:2"];
+check("premier passage : entrée précédente nulle", prevNew === null);
+upgradeToEasy("vocab:2", prevNew);
+const upgraded = getState().items["vocab:2"];
+check(
+  "« C'était facile » : plus stable, compteurs inchangés",
+  upgraded.stability > afterGood.stability &&
+    upgraded.seen === 1 &&
+    upgraded.correct === 1 &&
+    upgraded.lastSeen === afterGood.lastSeen,
+  `${afterGood.stability} → ${upgraded.stability}`,
+);
+reset();
 
 /* ── 9. Appariement noté paire par paire ── */
 const matchExo = {
@@ -590,9 +621,23 @@ check(
 /* ── 10. Tirage pondéré : les mots maîtrisés se font rares ── */
 reset();
 const masteredIds = vocab.slice(0, 24).map((w) => w.id);
-for (const wid of masteredIds) {
-  for (let i = 0; i < 5; i++) recordAnswer(`vocab:${wid}`, true);
-}
+const masteredEntry = {
+  seen: 6,
+  correct: 6,
+  wrong: 0,
+  lastSeen: Date.now(),
+  due: Date.now() + 30 * DAY_MS,
+  stability: 40,
+  difficulty: 4,
+  reps: 6,
+  lapses: 0,
+  state: State.Review,
+  learningSteps: 0,
+  lastReview: Date.now(),
+};
+replaceState({
+  items: Object.fromEntries(masteredIds.map((id) => [`vocab:${id}`, masteredEntry])),
+});
 check(
   "mot maîtrisé : poids faible",
   selectionWeight(`vocab:${masteredIds[0]}`) < 0.1 &&
