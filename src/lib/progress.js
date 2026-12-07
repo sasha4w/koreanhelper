@@ -37,8 +37,16 @@ export function legacyXp(items) {
   return xp;
 }
 
+/**
+ * Fige xpBase si elle manque. Seul un état d'avant le nouveau système (aucune
+ * entrée d'historique avec un `xp`) reçoit l'ancienne XP : un état récent sans
+ * xpBase (ex. serveur) aurait sinon une base gonflée par ses réponses déjà
+ * comptées dans l'historique, et max() la rendrait permanente.
+ */
 function withXpBase(state) {
-  return state.xpBase == null ? { ...state, xpBase: legacyXp(state.items) } : state;
+  if (state.xpBase != null) return state;
+  const migrated = (state.history || []).some((h) => typeof h?.xp === "number");
+  return { ...state, xpBase: migrated ? 0 : legacyXp(state.items) };
 }
 
 const EMPTY = () => ({
@@ -121,7 +129,8 @@ export function clearStore(key) {
  * Idempotent : fusionner deux fois le même état ne double rien.
  *  - items   : pour chaque clé, l'entrée vue le plus récemment
  *  - streak  : celle dont le dernier jour est le plus récent ; best = max
- *  - history : par jour, l'entrée avec le plus d'exercices (son xp suit)
+ *  - history : par jour, l'entrée avec le plus d'exercices ; son xp devient
+ *              la plus grande des deux (jamais d'XP perdue)
  *  - xpBase  : la plus grande
  */
 export function mergeStates(a, b) {
@@ -147,7 +156,15 @@ export function mergeStates(a, b) {
   const byDay = new Map();
   for (const h of [...(A.history || []), ...(B.history || [])]) {
     const prev = byDay.get(h.day);
-    if (!prev || (h.count || 0) > (prev.count || 0)) byDay.set(h.day, { ...h });
+    if (!prev) {
+      byDay.set(h.day, { ...h });
+      continue;
+    }
+    const winner = (h.count || 0) > (prev.count || 0) ? { ...h } : prev;
+    if (typeof prev.xp === "number" || typeof h.xp === "number") {
+      winner.xp = Math.max(prev.xp || 0, h.xp || 0);
+    }
+    byDay.set(h.day, winner);
   }
   const history = [...byDay.values()].sort((x, y) => x.day.localeCompare(y.day));
 

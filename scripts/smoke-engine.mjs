@@ -819,6 +819,28 @@ check(
   "fusion : historique plus coupé à 90 jours",
   mergeStates({ history: longHistory }, null).history.length === 120,
 );
+const manyAnswers = { a: { box: 1, seen: 50, correct: 50, wrong: 0, lastSeen: 1 } };
+check(
+  "fusion : état serveur récent sans xpBase n'invente pas d'XP",
+  mergeStates(
+    { xpBase: 100, history: [{ day: "2026-12-01", count: 1, score: 1, xp: 50 }] },
+    { items: manyAnswers, history: [{ day: "2026-12-01", count: 1, score: 1, xp: 50 }] },
+  ).xpBase === 100,
+);
+const dayMerge = mergeStates(
+  { history: [{ day: "2026-12-01", count: 5, score: 4 }] },
+  { history: [{ day: "2026-12-01", count: 3, score: 3, xp: 40 }] },
+);
+check(
+  "fusion : jour sans xp mais plus d'exercices garde l'XP de l'autre",
+  dayMerge.history[0].count === 5 && dayMerge.history[0].xp === 40,
+  JSON.stringify(dayMerge.history),
+);
+check("fusion : jour sans xp, idempotente", JSON.stringify(mergeStates(dayMerge, dayMerge)) === JSON.stringify(dayMerge));
+check(
+  "fusion : entrées sans xp restent sans xp",
+  !("xp" in mergeStates({ history: [{ day: "2026-12-01", count: 2, score: 1 }] }, null).history[0]),
+);
 
 /* ── 14. Tableau de bord ── */
 check("niveau 1 à 0 XP", levelOf(0).level === 1 && levelOf(0).pct === 0);
