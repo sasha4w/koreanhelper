@@ -22,6 +22,7 @@ import {
   lastDays,
   levelOf,
   masteryScore,
+  tierOf,
   weakest,
   xpOf,
 } from "../lib/dashboard";
@@ -42,6 +43,7 @@ import "./Progres.css";
 const TABLES = ["vocabulaire", "grammaire", "verbes"];
 const DAILY_GOAL = 15;
 const THEMES_VISIBLE = 8;
+const TIER_PAGE_SIZE = 20;
 
 const TIER_LABELS = {
   new: "Nouveau",
@@ -67,6 +69,8 @@ export default function Progres() {
   const { user } = useAuth();
   const [tick, setTick] = useState(0);
   const [allThemes, setAllThemes] = useState(false);
+  // Liste dépliée dans « Maîtrise » : { row, tier } ou null (une seule à la fois).
+  const [openTier, setOpenTier] = useState(null);
   useEffect(() => subscribe(() => setTick((t) => t + 1)), []);
 
   // `tick` force la relecture de l'état après chaque réponse / synchro.
@@ -111,6 +115,17 @@ export default function Progres() {
     .sort((a, b) => b.failRate - a.failRate)
     .slice(0, 6);
   const earned = badges(state, { vocabTotal: vocabKeys.length });
+  const masteryRow = (row, keys) => {
+    const tier = openTier?.row === row ? openTier.tier : null;
+    return {
+      tier,
+      onSelect: (t) => setOpenTier(t === tier ? null : { row, tier: t }),
+      list: tier && (
+        // `key` : changer de niveau repart de la page 1.
+        <TierList key={tier} tier={tier} keys={keys.filter((k) => tierOf(items[k]) === tier)} lookup={lookup} />
+      ),
+    };
+  };
   const todayCount = stats.today?.count || 0;
 
   if (loading) return <div className="loader">Chargement…</div>;
@@ -170,8 +185,8 @@ export default function Progres() {
         <h3>
           <BarChart /> Maîtrise
         </h3>
-        <MasteryRow title="Vocabulaire" score={vocabScore} dist={vocabDist} />
-        <MasteryRow title="Grammaire & terminaisons" score={lessonScore} dist={lessonDist} />
+        <MasteryRow title="Vocabulaire" score={vocabScore} dist={vocabDist} {...masteryRow("vocab", vocabKeys)} />
+        <MasteryRow title="Grammaire & terminaisons" score={lessonScore} dist={lessonDist} {...masteryRow("lessons", lessonKeys)} />
         <ul className="pg-legend">
           {TIERS.map((t) => (
             <li key={t}>
@@ -198,7 +213,7 @@ export default function Progres() {
             <li>Après une réponse écrite juste, « C'était facile » allonge encore l'intervalle.</li>
             <li>Les éléments maîtrisés font au plus 10 % d'une session.</li>
             <li>
-              XP : 10 par bonne réponse, 2 par erreur, rien avec indice. Bonus de série : +10 % par jour
+              XP : 10 par bonne réponse, 1 par erreur, rien avec indice. Bonus de série : +10 % par jour
               d'affilée, jusqu'à +50 %. Passer au niveau suivant coûte 100 × le niveau actuel.
             </li>
           </ul>
@@ -360,25 +375,83 @@ function Kpi(props) {
   );
 }
 
-function MasteryRow({ title, score, dist }) {
+function MasteryRow({ title, score, dist, tier, onSelect, list }) {
   return (
     <div className="pg-mastery">
       <div className="pg-mastery-head">
         <strong>{title}</strong>
         <span className="pg-mastery-score">{score} %</span>
       </div>
-      <div className="pg-stack" role="img" aria-label={TIERS.map((t) => `${TIER_LABELS[t]} ${dist[t]}`).join(", ")}>
+      {/* Segments : raccourci souris / tactile ; au clavier, les compteurs dessous. */}
+      <div className="pg-stack" aria-hidden="true">
         {TIERS.map((t) =>
-          dist[t] ? <span key={t} className={`tier-${t}`} style={{ flexGrow: dist[t] }} /> : null,
+          dist[t] ? (
+            <button
+              key={t}
+              type="button"
+              tabIndex={-1}
+              className={`tier-${t}`}
+              style={{ flexGrow: dist[t] }}
+              title={TIER_LABELS[t]}
+              onClick={() => onSelect(t)}
+            />
+          ) : null,
         )}
       </div>
       <div className="pg-mastery-counts">
         {TIERS.map((t) => (
-          <span key={t}>
+          <button
+            key={t}
+            type="button"
+            disabled={!dist[t]}
+            aria-expanded={tier === t}
+            aria-label={`${TIER_LABELS[t]} : ${dist[t]}`}
+            onClick={() => onSelect(t)}
+          >
             <span className={`pg-dot tier-${t}`} /> {dist[t]}
-          </span>
+          </button>
         ))}
       </div>
+      {list}
+    </div>
+  );
+}
+
+/** Éléments d'un niveau de maîtrise, paginés. */
+function TierList({ tier, keys, lookup }) {
+  const [page, setPage] = useState(0);
+  const pages = Math.max(1, Math.ceil(keys.length / TIER_PAGE_SIZE));
+  // La liste peut rétrécir (synchro) : on reste dans les bornes.
+  const current = Math.min(page, pages - 1);
+  return (
+    <div className="pg-tier">
+      <h4>
+        <span className={`pg-dot tier-${tier}`} /> {TIER_LABELS[tier]} ({keys.length})
+      </h4>
+      <ul className="pg-weak">
+        {keys.slice(current * TIER_PAGE_SIZE, (current + 1) * TIER_PAGE_SIZE).map((key) => {
+          const info = lookup.get(key);
+          return (
+            <li key={key}>
+              <span className="ko">{info.label}</span>
+              <span className="pg-weak-sub">{info.sub}</span>
+            </li>
+          );
+        })}
+      </ul>
+      {pages > 1 && (
+        <div className="pg-pager">
+          <button type="button" className="btn ghost" disabled={current === 0} onClick={() => setPage(current - 1)}>
+            Précédent
+          </button>
+          <span>
+            page {current + 1} / {pages}
+          </span>
+          <button type="button" className="btn ghost" disabled={current === pages - 1} onClick={() => setPage(current + 1)}>
+            Suivant
+          </button>
+        </div>
+      )}
     </div>
   );
 }
