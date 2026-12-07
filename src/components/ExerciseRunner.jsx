@@ -9,7 +9,12 @@ import {
   progressUpdates,
   synonymFeedback,
 } from "../lib/exercises/check";
-import { recordAnswer, recordSession, upgradeToEasy } from "../lib/progress";
+import {
+  abandonSession,
+  recordAnswer,
+  recordSession,
+  upgradeToEasy,
+} from "../lib/progress";
 import { DEFAULT_KIND_ICON, KIND_ICONS, KIND_LABELS } from "../lib/constants";
 import { burstConfetti, animateCounter } from "../lib/animations";
 import {
@@ -53,6 +58,7 @@ export default function ExerciseRunner({
   const [combo, setCombo] = useState(0);
   const [sessionXp, setSessionXp] = useState(null);
   const scoreRef = useRef(null);
+  const finishedRef = useRef(false);
   const pct = exercises.length ? Math.round((score / exercises.length) * 100) : 0;
 
   const current = exercises[index];
@@ -101,8 +107,19 @@ export default function ExerciseRunner({
     [trackProgress],
   );
 
+  // Fin de session : l'XP en attente (session quittée) n'est jamais perdue.
+  // Sans effet si la session s'est terminée (recordSession a déjà tout pris).
+  useEffect(() => abandonSession, []);
+
+  const handleQuit = useCallback(() => {
+    abandonSession();
+    onQuit?.();
+  }, [onQuit]);
+
   const next = useCallback(() => {
+    if (finishedRef.current) return;
     if (index + 1 >= total) {
+      finishedRef.current = true;
       // `score` est déjà à jour : handleResult a été appelé à la validation.
       if (trackProgress) setSessionXp(recordSession({ count: total, score }));
       setFinished(true);
@@ -125,7 +142,7 @@ export default function ExerciseRunner({
             <span ref={scoreRef}>0</span> <span>/ {total}</span>
           </h2>
           <p className="subtitle">{pct}% de réussite</p>
-          {sessionXp && (
+          {sessionXp?.xp > 0 && (
             <p className="run-result-xp">
               <Zap /> +{sessionXp.xp} XP
               {sessionXp.multiplier > 1 && (
@@ -215,7 +232,7 @@ export default function ExerciseRunner({
         isLast={index + 1 >= total}
         onResult={handleResult}
         onNext={next}
-        onQuit={onQuit}
+        onQuit={handleQuit}
       />
     </div>
   );
