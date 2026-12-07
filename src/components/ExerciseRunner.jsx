@@ -9,7 +9,7 @@ import {
   progressUpdates,
   synonymFeedback,
 } from "../lib/exercises/check";
-import { recordAnswer, recordSession } from "../lib/progress";
+import { recordAnswer, recordSession, upgradeToEasy } from "../lib/progress";
 import { DEFAULT_KIND_ICON, KIND_ICONS, KIND_LABELS } from "../lib/constants";
 import { burstConfetti, animateCounter } from "../lib/animations";
 import {
@@ -51,6 +51,7 @@ export default function ExerciseRunner({
   const [mistakes, setMistakes] = useState([]);
   const [finished, setFinished] = useState(false);
   const [combo, setCombo] = useState(0);
+  const [sessionXp, setSessionXp] = useState(null);
   const scoreRef = useRef(null);
   const pct = exercises.length ? Math.round((score / exercises.length) * 100) : 0;
 
@@ -86,11 +87,16 @@ export default function ExerciseRunner({
         setCombo(0);
       }
 
+      // Clés justes d'un exercice de saisie : candidates au bouton
+      // « C'était facile » (avec l'entrée d'avant, pour refaire la révision).
+      const upgradable = [];
       if (trackProgress && !assisted) {
         for (const u of progressUpdates(exo, ok, detail)) {
-          recordAnswer(u.key, u.ok, { easy: u.easy });
+          const prev = recordAnswer(u.key, u.ok, { easy: u.easy });
+          if (ok && u.ok && !u.easy) upgradable.push({ key: u.key, prev });
         }
       }
+      return upgradable;
     },
     [trackProgress],
   );
@@ -98,7 +104,7 @@ export default function ExerciseRunner({
   const next = useCallback(() => {
     if (index + 1 >= total) {
       // `score` est déjà à jour : handleResult a été appelé à la validation.
-      if (trackProgress) recordSession({ count: total, score });
+      if (trackProgress) setSessionXp(recordSession({ count: total, score }));
       setFinished(true);
     } else {
       setIndex((i) => i + 1);
@@ -119,6 +125,16 @@ export default function ExerciseRunner({
             <span ref={scoreRef}>0</span> <span>/ {total}</span>
           </h2>
           <p className="subtitle">{pct}% de réussite</p>
+          {sessionXp && (
+            <p className="run-result-xp">
+              <Zap /> +{sessionXp.xp} XP
+              {sessionXp.multiplier > 1 && (
+                <small>
+                  (dont bonus série ×{sessionXp.multiplier.toLocaleString("fr-FR")})
+                </small>
+              )}
+            </p>
+          )}
         </div>
 
         {mistakes.length > 0 && (
@@ -213,6 +229,8 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
   const [detail, setDetail] = useState({});
   const [ok, setOk] = useState(false);
   const [hintShown, setHintShown] = useState(false);
+  const [easyTargets, setEasyTargets] = useState([]);
+  const [easyDone, setEasyDone] = useState(false);
 
   const submit = (forceWrong = false) => {
     if (submitted) return;
@@ -223,7 +241,13 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
     setSubmitted(true);
     setDetail(result.detail);
     setOk(result.ok);
-    onResult(exo, result.ok, value, result.detail, hintShown);
+    setEasyTargets(onResult(exo, result.ok, value, result.detail, hintShown) || []);
+  };
+
+  const markEasy = () => {
+    if (easyDone) return;
+    for (const t of easyTargets) upgradeToEasy(t.key, t.prev);
+    setEasyDone(true);
   };
 
   const ready = isAnswerReady(exo, value);
@@ -322,9 +346,21 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
             </button>
           </>
         ) : (
-          <button className="btn next block" onClick={onNext} autoFocus>
-            {isLast ? "Résultats" : "Suivant"} <ChevronRight />
-          </button>
+          <>
+            <button className="btn next block" onClick={onNext} autoFocus>
+              {isLast ? "Résultats" : "Suivant"} <ChevronRight />
+            </button>
+            {easyTargets.length > 0 && (
+              <button
+                type="button"
+                className="btn secondary block"
+                onClick={markEasy}
+                disabled={easyDone}
+              >
+                {easyDone ? "Noté : tu le reverras plus tard" : "C'était facile"}
+              </button>
+            )}
+          </>
         )}
         <button className="btn ghost block" onClick={onQuit}>
           Quitter

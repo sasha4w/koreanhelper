@@ -358,3 +358,19 @@
     animation: none;
   }
 }
+
+.run-result-xp {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: var(--sp-2) 0 0;
+  font-weight: 700;
+  color: var(--violet);
+}
+
+.run-result-xp small {
+  font-weight: 400;
+  color: var(--text-muted);
+}
