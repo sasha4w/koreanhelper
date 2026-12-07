@@ -2,7 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTables } from "../hooks/useTable";
 import { useAuth } from "../lib/auth/AuthProvider";
-import { getState, getStats, subscribe, withoutOrphans } from "../lib/progress";
+import {
+  getState,
+  getStats,
+  nextStreak,
+  streakMultiplier,
+  subscribe,
+  withoutOrphans,
+} from "../lib/progress";
 import {
   BADGE_MAX_LEVEL,
   TIERS,
@@ -88,6 +95,7 @@ export default function Progres() {
   }, [vocab, lessons]);
 
   const level = levelOf(xpOf(state));
+  const bonus = streakMultiplier(nextStreak(stats.streak).current);
   const vocabDist = distribution(vocabKeys, items);
   const lessonDist = distribution(lessonKeys, items);
   const vocabScore = masteryScore(vocabKeys, items);
@@ -127,6 +135,10 @@ export default function Progres() {
           </div>
           <p className="pg-xp-next">
             Encore {(level.span - level.into).toLocaleString("fr-FR")} XP avant le niveau {level.level + 1}
+          </p>
+          <p className="pg-xp-rule">
+            10 XP par bonne réponse · 2 XP par erreur · bonus de série ×
+            {bonus.toLocaleString("fr-FR")} aujourd'hui
           </p>
         </div>
         {!user && (
@@ -171,14 +183,24 @@ export default function Progres() {
           <summary>Comment ça marche ?</summary>
           <ul>
             <li>
-              <strong>Nouveau</strong> : jamais rencontré. <strong>En cours</strong> : niveaux 1–2, revient
-              souvent. <strong>Presque acquis</strong> : niveaux 3–4, revu de plus en plus rarement.{" "}
-              <strong>Maîtrisé</strong> : niveau 5, seulement un rappel de temps en temps.
+              <strong>Nouveau</strong> : jamais rencontré. <strong>En cours</strong> : vient d'être appris ou
+              raté, revient vite. <strong>Presque acquis</strong> : retenu quelques jours à quelques semaines.{" "}
+              <strong>Maîtrisé</strong> : retenu au moins 3 semaines, seulement un rappel de temps en temps.
             </li>
-            <li>Une bonne réponse fait monter d'un niveau ; une erreur fait descendre d'un niveau (de deux depuis le niveau 4).</li>
-            <li>QCM, associations et remises en ordre font monter jusqu'au niveau 3 seulement : au-delà, il faut écrire la réponse.</li>
-            <li>Délai avant de revoir un élément : immédiat, 1 jour, 3 jours, 7 jours puis 21 jours selon son niveau.</li>
+            <li>
+              Chaque réponse recalcule la date de la prochaine révision (algorithme FSRS) : une bonne réponse
+              allonge l'intervalle, une erreur fait revenir l'élément rapidement.
+            </li>
+            <li>
+              QCM, associations et remises en ordre comptent comme une réussite « difficile » : l'intervalle
+              grandit moins vite, et ils ne font plus bouger un élément maîtrisé.
+            </li>
+            <li>Après une réponse écrite juste, « C'était facile » allonge encore l'intervalle.</li>
             <li>Les éléments maîtrisés font au plus 10 % d'une session.</li>
+            <li>
+              XP : 10 par bonne réponse, 2 par erreur, rien avec indice. Bonus de série : +10 % par jour
+              d'affilée, jusqu'à +50 %. Passer au niveau suivant coûte 100 × le niveau actuel.
+            </li>
           </ul>
         </details>
       </section>
@@ -213,8 +235,10 @@ export default function Progres() {
           plus
         </div>
 
-        <h4>14 derniers jours</h4>
+        <h4>Exercices, 14 derniers jours</h4>
         <Bars days={days} />
+        <h4>XP gagnée, 14 derniers jours</h4>
+        <Bars days={days} metric="xp" />
       </section>
 
       {/* ── Révisions à venir ── */}
@@ -359,20 +383,23 @@ function MasteryRow({ title, score, dist }) {
   );
 }
 
-function Bars({ days }) {
-  const max = Math.max(1, ...days.map((d) => d.count));
+function Bars({ days, metric = "count" }) {
+  const value = (d) => (metric === "xp" ? d.xp : d.count);
+  const max = Math.max(1, ...days.map(value));
+  const label =
+    metric === "xp" ? "XP gagnée par jour, 14 derniers jours" : "Exercices par jour, 14 derniers jours";
+  const tip = (d) =>
+    metric === "xp"
+      ? `${fmtDay(d.day)} : ${d.xp} XP`
+      : `${fmtDay(d.day)} : ${d.count} exercices${d.count ? `, ${Math.round((d.score / d.count) * 100)} % justes` : ""}`;
   return (
-    <div className="pg-bars" role="img" aria-label="Exercices par jour, 14 derniers jours">
+    <div className="pg-bars" role="img" aria-label={label}>
       {days.map((d, i) => (
-        <div
-          key={d.day}
-          className="pg-bar"
-          data-tip={`${fmtDay(d.day)} : ${d.count} exercices${d.count ? `, ${Math.round((d.score / d.count) * 100)} % justes` : ""}`}
-        >
+        <div key={d.day} className="pg-bar" data-tip={tip(d)}>
           <span className="pg-bar-col">
             <span
-              className={d.count ? "" : "empty"}
-              style={{ "--h": `${(d.count / max) * 100}%`, "--d": `${i * 30}ms` }}
+              className={value(d) ? "" : "empty"}
+              style={{ "--h": `${(value(d) / max) * 100}%`, "--d": `${i * 30}ms` }}
             />
           </span>
           <span className="pg-bar-day">{new Date(`${d.day}T12:00:00Z`).getUTCDate()}</span>

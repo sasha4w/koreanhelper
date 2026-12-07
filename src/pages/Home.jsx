@@ -7,6 +7,8 @@ import {
   getDueEntries,
   getState,
   getStats,
+  nextStreak,
+  streakMultiplier,
   subscribe,
   withoutOrphans,
 } from "../lib/progress";
@@ -45,7 +47,11 @@ export default function Home() {
 
   // `stats` change à chaque réponse : relit l'état pour le niveau (XP).
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const level = useMemo(() => levelOf(xpOf(getState())).level, [stats]);
+  const level = useMemo(() => levelOf(xpOf(getState())), [stats]);
+  const todayXp = stats.today?.xp || 0;
+  const bonus = streakMultiplier(nextStreak(stats.streak).current).toLocaleString(
+    lang === "en" ? "en-US" : "fr-FR",
+  );
 
   const daily = useMemo(() => {
     if (loading) return [];
@@ -149,8 +155,24 @@ export default function Home() {
           </span>
         </button>
         <Link to="/progres" className="home-card">
-          <span className="home-card-main">
-            <Zap /> {lang === "en" ? "Level" : "Niveau"} <strong>{level}</strong>
+          <span className="home-card-main home-level">
+            <span className="home-level-line">
+              <Zap /> {lang === "en" ? "Level" : "Niveau"} <strong>{level.level}</strong>
+            </span>
+            <span
+              className="home-xp-bar"
+              role="img"
+              aria-label={
+                lang === "en"
+                  ? `${level.pct}% to level ${level.level + 1}`
+                  : `${level.pct} % vers le niveau ${level.level + 1}`
+              }
+            >
+              <span style={{ width: `${level.pct}%` }} />
+            </span>
+            <span className="home-xp-today">
+              +{todayXp} XP {lang === "en" ? "today" : "aujourd'hui"} · bonus ×{bonus}
+            </span>
           </span>
           <span className="home-card-action">
             {lang === "en" ? "My progress" : "Mes progrès"} <ChevronRight />
