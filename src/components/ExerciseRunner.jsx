@@ -229,7 +229,9 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
   const ready = isAnswerReady(exo, value);
   // Pour "grammar-qcm", la réponse est révélée juste au-dessus de la question
   // par ExerciseCard lui-même : pas de doublon en bas de carte pour ce type.
-  const showBottomAnswer = submitted && !ok && exo.kind !== "grammar-qcm";
+  // Les dictées affichent déjà la réponse attendue dans leur correction.
+  const showBottomAnswer =
+    submitted && !ok && exo.kind !== "grammar-qcm" && !exo.dictation;
   const alsoAccepted = submitted && ok ? otherWords(exo, value) : [];
   const synonym = submitted ? synonymFeedback(exo, value) : null;
 
@@ -273,7 +275,7 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
             </button>
           ))}
         {submitted && ok && hintShown && (
-          <p className="run-assisted">Réussi avec indice : non compté.</p>
+          <p className="run-assisted">Réussi avec aide : non compté.</p>
         )}
 
         <ExerciseCard
@@ -283,6 +285,7 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
           onSubmit={() => submit()}
           submitted={submitted}
           detail={detail}
+          onAssist={() => setHintShown(true)}
         />
 
         {showBottomAnswer && (

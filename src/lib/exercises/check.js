@@ -1,5 +1,6 @@
 import { isCorrect, normalizeKo, primaryAnswer } from "../normalize";
 import { koreanAnswers } from "./generators";
+import { isGoodDictation } from "./diff";
 
 /** Types dont la réponse est un choix unique parmi des propositions. */
 export const CHOICE_KINDS = new Set([
@@ -9,6 +10,7 @@ export const CHOICE_KINDS = new Set([
   "db-qcm",
   "conjugate-qcm",
   "particle",
+  "listen-qcm",
 ]);
 
 /** Types dont la réponse est saisie dans des trous. */
@@ -140,6 +142,11 @@ export function checkAnswer(exo, value) {
       if (CHOICE_KINDS.has(exo.kind)) {
         // Un choix se compare tel quel : c'est une sélection, pas une saisie.
         const ok = String(value) === String(exo.expected);
+        return { ok, detail: { given: value } };
+      }
+
+      if (exo.dictation) {
+        const ok = isGoodDictation(value, exo.expected);
         return { ok, detail: { given: value } };
       }
 
