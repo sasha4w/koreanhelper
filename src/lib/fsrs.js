@@ -81,12 +81,14 @@ export function toCard(entry, now = Date.now()) {
   const e = normalizeEntry(entry, now);
   if (!e) return createEmptyCard(new Date(now));
   const lastReview = e.lastReview ?? null;
+  // Échéance corrompue : repartir de maintenant pour rester planifiable.
+  const due = Number.isFinite(e.due) ? e.due : lastReview ?? now;
   return {
-    due: new Date(e.due),
+    due: new Date(due),
     stability: e.stability,
     difficulty: e.difficulty,
     elapsed_days: lastReview ? Math.max(0, Math.floor((now - lastReview) / DAY)) : 0,
-    scheduled_days: lastReview ? Math.max(0, Math.round((e.due - lastReview) / DAY)) : 0,
+    scheduled_days: lastReview ? Math.max(0, Math.round((due - lastReview) / DAY)) : 0,
     learning_steps: e.learningSteps || 0,
     reps: e.reps || 0,
     lapses: e.lapses || 0,
