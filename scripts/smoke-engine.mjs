@@ -862,9 +862,25 @@ const rows = {
   items: [
     { item_key: "vocab:1", box: 3, seen: 4, correct: 3, wrong: 1, last_seen: "2026-11-20T10:00:00.123+00:00" },
     { item_key: "verbes:2", box: 1, seen: 1, correct: 0, wrong: 1, last_seen: null },
+    {
+      item_key: "vocab:5",
+      box: 4,
+      seen: 6,
+      correct: 5,
+      wrong: 1,
+      last_seen: "2026-11-25T08:00:00+00:00",
+      due: "2026-12-10T08:00:00+00:00",
+      stability: 14.2,
+      difficulty: 5.1,
+      reps: 6,
+      lapses: 1,
+      state: 2,
+      learning_steps: 0,
+      last_review: "2026-11-25T08:00:00+00:00",
+    },
   ],
-  stats: { streak_current: 3, streak_best: 7, last_day: "2026-11-20" },
-  history: [{ day: "2026-11-20", count: 12, score: 9 }],
+  stats: { streak_current: 3, streak_best: 7, last_day: "2026-11-20", xp_base: 420 },
+  history: [{ day: "2026-11-20", count: 12, score: 9, xp: 95 }],
 };
 const fromRows = rowsToState(rows);
 check(
@@ -872,6 +888,18 @@ check(
   fromRows.items["vocab:1"].lastSeen === Date.parse("2026-11-20T10:00:00.123Z"),
 );
 check("lignes → état : série", fromRows.streak.best === 7 && fromRows.streak.lastDay === "2026-11-20");
+check(
+  "lignes → état : ancienne ligne convertie depuis box",
+  fromRows.items["vocab:1"].stability === 5 &&
+    fromRows.items["vocab:1"].due === Date.parse("2026-11-20T10:00:00.123Z") + 3 * DAY_MS,
+);
+check(
+  "lignes → état : colonnes FSRS lues",
+  fromRows.items["vocab:5"].stability === 14.2 &&
+    fromRows.items["vocab:5"].due === Date.parse("2026-12-10T08:00:00Z") &&
+    fromRows.items["vocab:5"].lastReview === Date.parse("2026-11-25T08:00:00Z"),
+);
+check("lignes → état : XP", fromRows.xpBase === 420 && fromRows.history[0].xp === 95);
 const snap = snapshotOf(fromRows);
 const unchanged = diffForServer(fromRows, snap);
 check(
@@ -880,8 +908,12 @@ check(
 );
 const changed = {
   ...fromRows,
-  items: { ...fromRows.items, "vocab:1": { ...fromRows.items["vocab:1"], box: 4 }, "vocab:9": { box: 2, seen: 1, correct: 1, wrong: 0, lastSeen: 5 } },
-  history: [...fromRows.history, { day: "2026-11-21", count: 3, score: 3 }],
+  items: {
+    ...fromRows.items,
+    "vocab:1": { ...fromRows.items["vocab:1"], stability: 9 },
+    "vocab:9": fromLeitner({ box: 2, seen: 1, correct: 1, wrong: 0, lastSeen: 5 }),
+  },
+  history: [...fromRows.history, { day: "2026-11-21", count: 3, score: 3, xp: 33 }],
 };
 const d = diffForServer(changed, snap);
 check(
@@ -890,7 +922,18 @@ check(
     d.history.length === 1 &&
     d.stats === null,
 );
-check("diff : premier envoi = tout", diffForServer(fromRows, emptySnapshot()).items.length === 2);
+const sent = d.items.find((i) => i.key === "vocab:1");
+check(
+  "diff : champs FSRS et boîte équivalente envoyés",
+  sent.stability === 9 && sent.box === 4 && typeof sent.due === "number" && sent.learningSteps === 0,
+  JSON.stringify(sent),
+);
+check(
+  "diff : xpBase modifiée = stats envoyées",
+  diffForServer({ ...fromRows, xpBase: 500 }, snap).stats?.xpBase === 500,
+);
+check("diff : XP du jour modifiée = jour renvoyé", diffForServer({ ...fromRows, history: [{ ...fromRows.history[0], xp: 99 }] }, snap).history.length === 1);
+check("diff : premier envoi = tout", diffForServer(fromRows, emptySnapshot()).items.length === 3);
 
 /* ── Mots retirés de la base mais encore dans la progression locale ── */
 const stored = {
