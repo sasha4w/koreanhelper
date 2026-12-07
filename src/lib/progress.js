@@ -1,5 +1,4 @@
 import {
-  MASTERED_DAYS,
   Rating,
   normalizeEntry,
   ratingFor,
@@ -199,7 +198,7 @@ export function recordAnswer(sourceKey, ok, { easy = false } = {}) {
   const raw = state.items[sourceKey] || null;
   const prev = normalizeEntry(raw, now);
 
-  const keepSchedule = ok && easy && prev && prev.stability >= MASTERED_DAYS;
+  const keepSchedule = ok && easy && prev && tierOf(prev) === "mastered";
   const scheduled = keepSchedule ? prev : review(prev, ratingFor(ok, easy), now);
 
   sessionXp += ok ? XP_CORRECT : XP_WRONG;
@@ -282,6 +281,29 @@ export function recordSession({ count, score }) {
 
   write({ ...state, streak, history });
   return { xp, base, multiplier };
+}
+
+/**
+ * Session abandonnée (on quitte avant la fin) : l'XP brute déjà gagnée est
+ * créditée au jour, sans bonus de série ni changement de compteur/série.
+ * Sans effet s'il n'y a rien à créditer (donc sûr à appeler deux fois).
+ */
+export function abandonSession() {
+  if (!sessionXp) return;
+  const state = read();
+  const today = dayKey();
+  const xp = sessionXp;
+  sessionXp = 0;
+
+  let found = false;
+  const history = state.history.map((h) => {
+    if (h.day !== today) return h;
+    found = true;
+    return { ...h, xp: (h.xp || 0) + xp };
+  });
+  if (!found) history.push({ day: today, count: 0, score: 0, xp });
+
+  write({ ...state, history });
 }
 
 /* ───────────────── Lecture ───────────────── */

@@ -18,6 +18,7 @@ import {
 } from "../src/lib/exercises/synonyms.js";
 import { synonymExercise } from "../src/lib/exercises/sentences.js";
 import {
+  abandonSession,
   getDueEntries,
   getState,
   legacyXp,
@@ -39,6 +40,7 @@ import {
   ratingFor,
   review,
   tierOf,
+  toCard,
 } from "../src/lib/fsrs.js";
 import {
   activityGrid,
@@ -949,6 +951,47 @@ check("diff : premier envoi = tout", diffForServer(fromRows, emptySnapshot()).it
   const snapFsrs = snapshotOf({ items: { "vocab:1": remote }, history: [], streak: {}, xpBase: 0 });
   const dd = diffForServer({ ...m1, history: [], streak: {}, xpBase: 0 }, snapFsrs);
   check("fusion : plus de re-push d'un item hérité inchangé", dd.items.length === 0);
+}
+
+/* ── XP d'une session abandonnée, entrée corrompue, carte Relearning ── */
+{
+  reset();
+  recordAnswer("vocab:3", true);
+  recordAnswer("vocab:4", false);
+  abandonSession();
+  const today = getState().history.at(-1);
+  check(
+    "abandon : XP brute (12) créditée au jour, sans exercice compté",
+    today.xp === 12 && today.count === 0 && getState().streak.current === 0,
+    JSON.stringify(today),
+  );
+  abandonSession();
+  check("abandon : deuxième appel sans effet", getState().history.at(-1).xp === 12);
+  check("abandon : XP de session remise à zéro", recordSession({ count: 0, score: 0 }).base === 0);
+  reset();
+
+  const now = Date.now();
+  const sain = fromLeitner({ box: 3, seen: 1, correct: 1, wrong: 0, lastSeen: now - DAY_MS }, now);
+  const card = toCard({ ...sain, due: NaN }, now);
+  check("entrée à échéance corrompue : carte planifiable", Number.isFinite(card.due.getTime()));
+
+  const relearn = {
+    ...sain,
+    stability: 40,
+    state: State.Relearning,
+    due: now - 1000,
+    lastReview: now - 2 * DAY_MS,
+    seen: 5,
+    correct: 4,
+    wrong: 1,
+  };
+  replaceState({ items: { "vocab:8": relearn } });
+  recordAnswer("vocab:8", true, { easy: true });
+  check(
+    "Relearning : reconnaissance juste replanifie la carte (pas figée)",
+    getState().items["vocab:8"].due !== relearn.due,
+  );
+  reset();
 }
 
 /* ── Mots retirés de la base mais encore dans la progression locale ── */
