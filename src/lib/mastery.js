@@ -1,9 +1,9 @@
 import { getState } from "./progress";
+import { tierOf } from "./fsrs";
 
 /**
- * Niveau de maîtrise d'un mot, dérivé de sa boîte dans le système de
- * répétition espacée (1 à 5, voir progress.js) — aucune donnée
- * supplémentaire à stocker.
+ * Niveau de maîtrise d'un mot, dérivé de sa carte FSRS (voir fsrs.js) —
+ * aucune donnée supplémentaire à stocker.
  */
 export const MASTERY_TIERS = ["new", "learning", "almost", "mastered"];
 
@@ -14,9 +14,5 @@ export const MASTERY_TIERS = ["new", "learning", "almost", "mastered"];
  * @returns {"new" | "learning" | "almost" | "mastered"}
  */
 export function getWordMasteryTier(wordId, state = getState()) {
-  const entry = state.items[`vocab:${wordId}`];
-  if (!entry) return "new";
-  if (entry.box <= 2) return "learning";
-  if (entry.box <= 4) return "almost";
-  return "mastered";
+  return tierOf(state.items[`vocab:${wordId}`]);
 }

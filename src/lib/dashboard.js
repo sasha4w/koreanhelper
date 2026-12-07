@@ -1,4 +1,5 @@
-import { BOX_INTERVALS_DAYS, MAX_BOX, isDue } from "./progress";
+import { isDue } from "./progress";
+import { MASTERED_DAYS, normalizeEntry, tierOf } from "./fsrs";
 
 /**
  * Calculs du tableau de bord « Progrès », sans dépendance à React :
@@ -10,25 +11,18 @@ const dayKey = (ts) => new Date(ts).toISOString().slice(0, 10);
 
 export const TIERS = ["new", "learning", "almost", "mastered"];
 
-export function tierOf(entry) {
-  if (!entry) return "new";
-  if (entry.box <= 2) return "learning";
-  if (entry.box <= 4) return "almost";
-  return "mastered";
-}
+export { tierOf };
 
 /* ───────────────── XP et niveau ───────────────── */
 
 /**
- * XP : 10 par bonne réponse, +25 par élément maîtrisé.
+ * XP totale : XP figée de l'ancien système (xpBase) + XP gagnée jour par
+ * jour (history[].xp : 10 par bonne réponse, 2 par erreur, bonus de série).
  * Niveau n atteint à 50·n·(n−1) XP (paliers de plus en plus longs).
  */
 export function xpOf(state) {
-  let xp = 0;
-  for (const e of Object.values(state.items || {})) {
-    xp += (e.correct || 0) * 10;
-    if (e.box >= MAX_BOX) xp += 25;
-  }
+  let xp = state.xpBase || 0;
+  for (const h of state.history || []) xp += h.xp || 0;
   return xp;
 }
 
@@ -54,12 +48,18 @@ export function distribution(keys, items) {
   return counts;
 }
 
-/** Score de maîtrise 0–100 : moyenne des boîtes (un mot jamais vu vaut 0). */
+/**
+ * Score de maîtrise 0–100 : moyenne de min(stabilité / 21 j, 1)
+ * (un mot jamais vu vaut 0).
+ */
 export function masteryScore(keys, items) {
   if (!keys.length) return 0;
   let sum = 0;
-  for (const k of keys) sum += items[k]?.box || 0;
-  return Math.round((sum / (keys.length * MAX_BOX)) * 100);
+  for (const k of keys) {
+    const e = normalizeEntry(items[k]);
+    if (e) sum += Math.min(e.stability / MASTERED_DAYS, 1);
+  }
+  return Math.round((sum / keys.length) * 100);
 }
 
 /** Progression par thème de vocabulaire, du plus avancé au moins avancé. */
@@ -75,7 +75,7 @@ export function byTheme(vocab, items) {
       theme,
       total: keys.length,
       seen: keys.filter((k) => items[k]).length,
-      mastered: keys.filter((k) => items[k]?.box >= MAX_BOX).length,
+      mastered: keys.filter((k) => tierOf(items[k]) === "mastered").length,
       score: masteryScore(keys, items),
     }))
     .sort((a, b) => b.score - a.score || b.seen - a.seen);
@@ -119,7 +119,7 @@ export function lastDays(history, n = 14, now = Date.now()) {
   for (let i = n - 1; i >= 0; i--) {
     const day = dayKey(now - i * DAY);
     const h = byDay.get(day);
-    out.push({ day, count: h?.count || 0, score: h?.score || 0 });
+    out.push({ day, count: h?.count || 0, score: h?.score || 0, xp: h?.xp || 0 });
   }
   return out;
 }
@@ -139,8 +139,7 @@ export function forecast(items, now = Date.now()) {
       add("now", key);
       continue;
     }
-    const days = BOX_INTERVALS_DAYS[Math.min(e.box, MAX_BOX) - 1] ?? 0;
-    const dueAt = (e.lastSeen || 0) + days * DAY;
+    const dueAt = normalizeEntry(e, now).due;
     if (dueAt - now <= DAY) add("tomorrow", key);
     else if (dueAt - now <= 7 * DAY) add("week", key);
   }
@@ -154,7 +153,11 @@ export function weakest(items, prefix, n = 8) {
   return Object.entries(items || {})
     .filter(([k, e]) => k.startsWith(prefix) && e.seen >= 2 && e.wrong > 0)
     .map(([key, e]) => ({ key, entry: e, failRate: e.wrong / e.seen }))
-    .sort((a, b) => b.failRate - a.failRate || a.entry.box - b.entry.box)
+    .sort(
+      (a, b) =>
+        b.failRate - a.failRate ||
+        normalizeEntry(a.entry).stability - normalizeEntry(b.entry).stability,
+    )
     .slice(0, n);
 }
 
@@ -166,14 +169,14 @@ export const BADGE_MAX_LEVEL = 5;
  * Succès à 5 niveaux. Chaque famille a ses 5 paliers ; `level` compte les
  * paliers franchis, `target` est le prochain (le dernier une fois au maximum).
  * Calculés sur les éléments et le record de série, pas sur l'historique
- * (limité à 90 jours).
+ * (qui ne remonte pas avant la mise en place de l'XP).
  */
 export function badges(state, { vocabTotal = 0 } = {}) {
   const items = Object.entries(state.items || {});
   const vocab = items.filter(([k]) => k.startsWith("vocab:"));
   const lessons = items.filter(([k]) => /^(grammaire|verbes):/.test(k));
   const sum = (field) => items.reduce((n, [, e]) => n + (e[field] || 0), 0);
-  const mastered = (list) => list.filter(([, e]) => e.box >= MAX_BOX).length;
+  const mastered = (list) => list.filter(([, e]) => tierOf(e) === "mastered").length;
   const flawless = items.filter(([, e]) => e.seen >= 3 && !e.wrong).length;
   const explored = vocabTotal ? Math.floor((Math.min(vocab.length, vocabTotal) / vocabTotal) * 100) : 0;
 

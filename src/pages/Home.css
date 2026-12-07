@@ -98,6 +98,37 @@
   color: var(--violet-light);
 }
 
+.home-level {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.home-level-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.home-xp-bar {
+  width: 80%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--violet-soft);
+}
+
+.home-xp-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--violet);
+}
+
+.home-xp-today {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
 .home-card-action {
   padding: var(--sp-2);
   background: var(--violet);

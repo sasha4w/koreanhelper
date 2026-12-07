@@ -19,8 +19,9 @@ export const BLANK_KINDS = new Set([
 ]);
 
 /**
- * Exercices de reconnaissance : la réponse est sous les yeux. Ils font
- * progresser un mot, mais pas au-delà de EASY_MAX_BOX (voir progress.js).
+ * Exercices de reconnaissance : la réponse est sous les yeux. Une bonne
+ * réponse compte comme « Hard » pour FSRS et ne bouge plus un élément déjà
+ * maîtrisé (voir recordAnswer dans progress.js).
  */
 export const EASY_KINDS = new Set([
   ...CHOICE_KINDS,

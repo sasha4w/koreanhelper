@@ -9,7 +9,12 @@ import {
   progressUpdates,
   synonymFeedback,
 } from "../lib/exercises/check";
-import { recordAnswer, recordSession } from "../lib/progress";
+import {
+  abandonSession,
+  recordAnswer,
+  recordSession,
+  upgradeToEasy,
+} from "../lib/progress";
 import { DEFAULT_KIND_ICON, KIND_ICONS, KIND_LABELS } from "../lib/constants";
 import { burstConfetti, animateCounter } from "../lib/animations";
 import {
@@ -63,7 +68,21 @@ function Session({
   const [mistakes, setMistakes] = useState([]);
   const [finished, setFinished] = useState(false);
   const [combo, setCombo] = useState(0);
+  const [sessionXp, setSessionXp] = useState(null);
   const scoreRef = useRef(null);
+  const finishedRef = useRef(false);
+  // « Refaire » renvoie une nouvelle liste (même clé de composant) : on
+  // repart de zéro dès que l'identité de `exercises` change.
+  const [runFor, setRunFor] = useState(exercises);
+  if (runFor !== exercises) {
+    setRunFor(exercises);
+    setIndex(0);
+    setScore(0);
+    setMistakes([]);
+    setFinished(false);
+    setCombo(0);
+    setSessionXp(null);
+  }
   const pct = exercises.length ? Math.round((score / exercises.length) * 100) : 0;
 
   const current = exercises[index];
@@ -98,19 +117,40 @@ function Session({
         setCombo(0);
       }
 
+      // Clés justes d'un exercice de saisie : candidates au bouton
+      // « C'était facile » (avec l'entrée d'avant, pour refaire la révision).
+      const upgradable = [];
       if (trackProgress && !assisted) {
         for (const u of progressUpdates(exo, ok, detail)) {
-          recordAnswer(u.key, u.ok, { easy: u.easy });
+          const prev = recordAnswer(u.key, u.ok, { easy: u.easy });
+          if (ok && u.ok && !u.easy) upgradable.push({ key: u.key, prev });
         }
       }
+      return upgradable;
     },
     [trackProgress],
   );
 
+  // Fin de session : l'XP en attente (session quittée) n'est jamais perdue.
+  // Sans effet si la session s'est terminée (recordSession a déjà tout pris).
+  useEffect(() => abandonSession, []);
+
+  const handleQuit = useCallback(() => {
+    abandonSession();
+    onQuit?.();
+  }, [onQuit]);
+
+  const restart = (pool) => {
+    finishedRef.current = false;
+    onRestart?.(pool);
+  };
+
   const next = useCallback(() => {
+    if (finishedRef.current) return;
     if (index + 1 >= total) {
+      finishedRef.current = true;
       // `score` est déjà à jour : handleResult a été appelé à la validation.
-      if (trackProgress) recordSession({ count: total, score });
+      if (trackProgress) setSessionXp(recordSession({ count: total, score }));
       setFinished(true);
     } else {
       setIndex((i) => i + 1);
@@ -131,6 +171,16 @@ function Session({
             <span ref={scoreRef}>0</span> <span>/ {total}</span>
           </h2>
           <p className="subtitle">{pct}% de réussite</p>
+          {sessionXp?.xp > 0 && (
+            <p className="run-result-xp">
+              <Zap /> +{sessionXp.xp} XP
+              {sessionXp.multiplier > 1 && (
+                <small>
+                  (dont bonus série ×{sessionXp.multiplier.toLocaleString("fr-FR")})
+                </small>
+              )}
+            </p>
+          )}
         </div>
 
         {mistakes.length > 0 && (
@@ -152,7 +202,7 @@ function Session({
             </ul>
             <button
               className="btn primary block"
-              onClick={() => onRestart?.(mistakes.map((m) => m.exo))}
+              onClick={() => restart(mistakes.map((m) => m.exo))}
             >
               Réessayer les erreurs ({mistakes.length})
             </button>
@@ -162,7 +212,7 @@ function Session({
         <div className="stack tight">
           <button
             className="btn secondary block"
-            onClick={() => onRestart?.(exercises)}
+            onClick={() => restart(exercises)}
           >
             Refaire cette session
           </button>
@@ -211,7 +261,7 @@ function Session({
         isLast={index + 1 >= total}
         onResult={handleResult}
         onNext={next}
-        onQuit={onQuit}
+        onQuit={handleQuit}
       />
     </div>
   );
@@ -225,6 +275,8 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
   const [detail, setDetail] = useState({});
   const [ok, setOk] = useState(false);
   const [hintShown, setHintShown] = useState(false);
+  const [easyTargets, setEasyTargets] = useState([]);
+  const [easyDone, setEasyDone] = useState(false);
 
   const submit = (forceWrong = false) => {
     if (submitted) return;
@@ -235,7 +287,13 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
     setSubmitted(true);
     setDetail(result.detail);
     setOk(result.ok);
-    onResult(exo, result.ok, value, result.detail, hintShown);
+    setEasyTargets(onResult(exo, result.ok, value, result.detail, hintShown) || []);
+  };
+
+  const markEasy = () => {
+    if (easyDone) return;
+    for (const t of easyTargets) upgradeToEasy(t.key, t.prev);
+    setEasyDone(true);
   };
 
   const ready = isAnswerReady(exo, value);
@@ -334,9 +392,21 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
             </button>
           </>
         ) : (
-          <button className="btn next block" onClick={onNext} autoFocus>
-            {isLast ? "Résultats" : "Suivant"} <ChevronRight />
-          </button>
+          <>
+            <button className="btn next block" onClick={onNext} autoFocus>
+              {isLast ? "Résultats" : "Suivant"} <ChevronRight />
+            </button>
+            {easyTargets.length > 0 && (
+              <button
+                type="button"
+                className="btn secondary block"
+                onClick={markEasy}
+                disabled={easyDone}
+              >
+                {easyDone ? "Noté : tu le reverras plus tard" : "C'était facile"}
+              </button>
+            )}
+          </>
         )}
         <button className="btn ghost block" onClick={onQuit}>
           Quitter

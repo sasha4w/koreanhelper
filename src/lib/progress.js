@@ -1,5 +1,13 @@
+import {
+  Rating,
+  normalizeEntry,
+  ratingFor,
+  review,
+  tierOf,
+} from "./fsrs";
+
 /**
- * Progression locale (localStorage) — système de Leitner à 5 boîtes.
+ * Progression locale (localStorage) — répétition espacée FSRS (voir fsrs.js).
  * Tout est enveloppé dans des try/catch : navigation privée, quota plein
  * ou stockage désactivé ne doivent jamais casser une session de révision.
  */
@@ -9,9 +17,76 @@ export const GUEST_KEY = "kh:progress:v1";
 let KEY = GUEST_KEY;
 const DAY = 24 * 60 * 60 * 1000;
 
-/** Intervalle avant re-présentation, par boîte (index = box - 1). */
-export const BOX_INTERVALS_DAYS = [0, 1, 3, 7, 21];
-export const MAX_BOX = BOX_INTERVALS_DAYS.length;
+/** XP brute gagnée depuis la dernière fin de session (pas stockée). */
+let sessionXp = 0;
+export const XP_CORRECT = 10;
+export const XP_WRONG = 1; // réponse fausse ou « Je ne sais pas »
+
+/**
+ * Identifiant de cet appareil (jamais synchronisé). L'XP du jour est rangée
+ * par appareil (`xpBy`) : deux appareils le même jour s'additionnent, et une
+ * fusion répétée ne double rien (max par appareil, puis somme).
+ */
+const DEVICE_KEY = "kh:device";
+let device = null;
+function deviceId() {
+  if (device) return device;
+  try {
+    device = localStorage.getItem(DEVICE_KEY);
+  } catch {
+    /* stockage indisponible */
+  }
+  if (!device) {
+    device = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    try {
+      localStorage.setItem(DEVICE_KEY, device);
+    } catch {
+      /* stockage indisponible : identifiant valable le temps de l'onglet */
+    }
+  }
+  return device;
+}
+
+/** XP d'un jour par appareil. Une entrée sans détail compte comme un appareil « _ ». */
+export function xpParts(h) {
+  if (h?.xpBy && typeof h.xpBy === "object") return h.xpBy;
+  return typeof h?.xp === "number" && h.xp > 0 ? { _: h.xp } : {};
+}
+const sumParts = (parts) => Object.values(parts).reduce((t, v) => t + (v || 0), 0);
+
+/** Ajoute de l'XP à la part de cet appareil pour le jour `h`. */
+function addDayXp(h, xp) {
+  const xpBy = { ...xpParts(h) };
+  const d = deviceId();
+  xpBy[d] = (xpBy[d] || 0) + xp;
+  return { ...h, xpBy, xp: sumParts(xpBy) };
+}
+
+/**
+ * XP de l'ancienne formule (10 par bonne réponse, +25 par élément maîtrisé).
+ * Sert une seule fois, pour figer `xpBase` d'un état qui n'en a pas encore :
+ * personne ne perd de niveau au passage au nouveau système.
+ */
+export function legacyXp(items) {
+  let xp = 0;
+  for (const e of Object.values(items || {})) {
+    xp += (e.correct || 0) * XP_CORRECT;
+    if (tierOf(e) === "mastered") xp += 25;
+  }
+  return xp;
+}
+
+/**
+ * Fige xpBase si elle manque. Seul un état d'avant le nouveau système (aucune
+ * entrée d'historique avec un `xp`) reçoit l'ancienne XP : un état récent sans
+ * xpBase (ex. serveur) aurait sinon une base gonflée par ses réponses déjà
+ * comptées dans l'historique, et max() la rendrait permanente.
+ */
+function withXpBase(state) {
+  if (state.xpBase != null) return state;
+  const migrated = (state.history || []).some((h) => typeof h?.xp === "number");
+  return { ...state, xpBase: migrated ? 0 : legacyXp(state.items) };
+}
 
 const EMPTY = () => ({
   items: {},
@@ -26,21 +101,21 @@ function read() {
   if (memory) return memory;
   try {
     const raw = localStorage.getItem(KEY);
-    memory = raw ? { ...EMPTY(), ...JSON.parse(raw) } : EMPTY();
+    memory = withXpBase(raw ? { ...EMPTY(), ...JSON.parse(raw) } : EMPTY());
   } catch {
-    memory = EMPTY();
+    memory = withXpBase(EMPTY());
   }
   return memory;
 }
 
 function write(state) {
-  memory = state;
+  memory = withXpBase(state);
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    localStorage.setItem(KEY, JSON.stringify(memory));
   } catch {
     // stockage plein ou refusé : on garde l'état en mémoire pour la session
   }
-  listeners.forEach((fn) => fn(state));
+  listeners.forEach((fn) => fn(memory));
 }
 
 /** S'abonne aux changements (pour rafraîchir l'accueil). */
@@ -61,6 +136,7 @@ export function switchStore(key = GUEST_KEY) {
   if (key === KEY) return;
   KEY = key;
   memory = null;
+  sessionXp = 0;
   listeners.forEach((fn) => fn(read()));
 }
 
@@ -73,9 +149,9 @@ export function replaceState(state) {
 export function peekStore(key) {
   try {
     const raw = localStorage.getItem(key);
-    return raw ? { ...EMPTY(), ...JSON.parse(raw) } : EMPTY();
+    return withXpBase(raw ? { ...EMPTY(), ...JSON.parse(raw) } : EMPTY());
   } catch {
-    return EMPTY();
+    return withXpBase(EMPTY());
   }
 }
 
@@ -92,16 +168,25 @@ export function clearStore(key) {
  * Idempotent : fusionner deux fois le même état ne double rien.
  *  - items   : pour chaque clé, l'entrée vue le plus récemment
  *  - streak  : celle dont le dernier jour est le plus récent ; best = max
- *  - history : par jour, l'entrée avec le plus d'exercices
+ *  - history : par jour, l'entrée avec le plus d'exercices ; l'XP est
+ *              fusionnée par appareil (max), puis additionnée
+ *  - xpBase  : la plus grande
  */
 export function mergeStates(a, b) {
-  const A = { ...EMPTY(), ...(a || {}) };
-  const B = { ...EMPTY(), ...(b || {}) };
+  const A = withXpBase({ ...EMPTY(), ...(a || {}) });
+  const B = withXpBase({ ...EMPTY(), ...(b || {}) });
 
   const items = { ...A.items };
   for (const [key, entry] of Object.entries(B.items || {})) {
     const mine = items[key];
-    if (!mine || (entry?.lastSeen || 0) > (mine.lastSeen || 0)) {
+    const newer = (entry?.lastSeen || 0) > (mine?.lastSeen || 0);
+    // Égalité : une entrée FSRS l'emporte sur une ancienne entrée Leitner
+    // (sinon la signature locale ne colle jamais au serveur et tout est renvoyé).
+    const upgrade =
+      (entry?.lastSeen || 0) === (mine?.lastSeen || 0) &&
+      mine?.stability == null &&
+      entry?.stability != null;
+    if (!mine || newer || upgrade) {
       items[key] = entry;
     }
   }
@@ -117,13 +202,25 @@ export function mergeStates(a, b) {
   const byDay = new Map();
   for (const h of [...(A.history || []), ...(B.history || [])]) {
     const prev = byDay.get(h.day);
-    if (!prev || (h.count || 0) > (prev.count || 0)) byDay.set(h.day, { ...h });
+    if (!prev) {
+      byDay.set(h.day, { ...h });
+      continue;
+    }
+    const winner = (h.count || 0) > (prev.count || 0) ? { ...h } : prev;
+    if (typeof prev.xp === "number" || typeof h.xp === "number") {
+      const xpBy = { ...xpParts(prev) };
+      for (const [d, v] of Object.entries(xpParts(h))) {
+        xpBy[d] = Math.max(xpBy[d] || 0, v || 0);
+      }
+      winner.xp = sumParts(xpBy);
+      if (Object.keys(xpBy).length) winner.xpBy = xpBy;
+      else delete winner.xpBy;
+    }
+    byDay.set(h.day, winner);
   }
-  const history = [...byDay.values()]
-    .sort((x, y) => x.day.localeCompare(y.day))
-    .slice(-90);
+  const history = [...byDay.values()].sort((x, y) => x.day.localeCompare(y.day));
 
-  return { items, streak, history };
+  return { items, streak, history, xpBase: Math.max(A.xpBase, B.xpBase) };
 }
 
 const dayKey = (ts = Date.now()) => new Date(ts).toISOString().slice(0, 10);
@@ -131,98 +228,136 @@ const dayKey = (ts = Date.now()) => new Date(ts).toISOString().slice(0, 10);
 /* ───────────────── Enregistrement d'une réponse ───────────────── */
 
 /**
- * Boîte maximale atteignable avec un exercice « facile » (QCM, appariement) :
- * reconnaître un mot parmi 4 ne prouve pas qu'on sait le produire. Pour aller
- * au-delà (presque acquis → maîtrisé), il faut réussir un exercice de saisie.
- */
-export const EASY_MAX_BOX = 3;
-
-/**
- * Boîte suivante après une réponse.
- *  - juste : +1 (plafonné à EASY_MAX_BOX si l'exercice est facile, sans
- *    jamais faire redescendre un mot déjà plus haut)
- *  - faux  : −1, ou −2 depuis « presque acquis » / « maîtrisé » (boîte ≥ 4),
- *    au lieu de l'ancien retour brutal en boîte 1
- */
-export function nextBox(box, ok, { easy = false } = {}) {
-  const current = Math.min(Math.max(box || 1, 1), MAX_BOX);
-  if (ok) {
-    if (easy && current >= EASY_MAX_BOX) return current;
-    return Math.min(current + 1, easy ? EASY_MAX_BOX : MAX_BOX);
-  }
-  return Math.max(1, current - (current >= 4 ? 2 : 1));
-}
-
-/**
+ * Enregistre une réponse et replanifie l'élément avec FSRS.
+ * Exception : une reconnaissance juste (QCM…) sur un élément déjà maîtrisé
+ * ne bouge pas le calendrier — elle ne prouve pas qu'on sait le produire.
+ *
  * @param {string} sourceKey ex. "vocab:123"
  * @param {boolean} ok
  * @param {{ easy?: boolean }} [opts] easy : exercice de reconnaissance (QCM…)
+ * @returns l'entrée d'avant la réponse (null si jamais vu), pour « C'était facile »
  */
-export function recordAnswer(sourceKey, ok, opts = {}) {
-  if (!sourceKey) return;
+export function recordAnswer(sourceKey, ok, { easy = false } = {}) {
+  if (!sourceKey) return null;
   const state = read();
   const now = Date.now();
-  const prev = state.items[sourceKey] || {
-    seen: 0,
-    correct: 0,
-    wrong: 0,
-    box: 1,
-    lastSeen: null,
-  };
+  const raw = state.items[sourceKey] || null;
+  const prev = normalizeEntry(raw, now);
 
-  const box = nextBox(prev.box, ok, opts);
+  const keepSchedule = ok && easy && prev && tierOf(prev) === "mastered";
+  const scheduled = keepSchedule ? prev : review(prev, ratingFor(ok, easy), now);
 
+  sessionXp += ok ? XP_CORRECT : XP_WRONG;
   write({
     ...state,
     items: {
       ...state.items,
       [sourceKey]: {
-        seen: prev.seen + 1,
-        correct: prev.correct + (ok ? 1 : 0),
-        wrong: prev.wrong + (ok ? 0 : 1),
-        box,
+        ...scheduled,
+        seen: (prev?.seen || 0) + 1,
+        correct: (prev?.correct || 0) + (ok ? 1 : 0),
+        wrong: (prev?.wrong || 0) + (ok ? 0 : 1),
         lastSeen: now,
+      },
+    },
+  });
+  return raw;
+}
+
+/**
+ * « C'était facile » : refait la dernière révision avec la note Easy, à
+ * partir de l'entrée d'avant la réponse. Les compteurs ne bougent pas.
+ */
+export function upgradeToEasy(sourceKey, previousEntry) {
+  const state = read();
+  const current = state.items[sourceKey];
+  if (!current) return;
+  const upgraded = review(previousEntry, Rating.Easy, Date.now());
+  write({
+    ...state,
+    items: {
+      ...state.items,
+      [sourceKey]: {
+        ...upgraded,
+        seen: current.seen,
+        correct: current.correct,
+        wrong: current.wrong,
+        lastSeen: current.lastSeen,
       },
     },
   });
 }
 
-/** À appeler à la fin d'une session : met à jour la série et l'historique. */
+/** Série telle qu'elle sera après une session aujourd'hui. */
+export function nextStreak(streak, now = Date.now()) {
+  const today = dayKey(now);
+  if (streak?.lastDay === today) return streak;
+  const yesterday = dayKey(now - DAY);
+  const current = streak?.lastDay === yesterday ? (streak.current || 0) + 1 : 1;
+  return { current, best: Math.max(current, streak?.best || 0), lastDay: today };
+}
+
+/** Bonus de série : +10 % par jour d'affilée, plafonné à +50 %. */
+export function streakMultiplier(days) {
+  return Math.round((1 + Math.min(Math.max(days || 0, 0), 5) * 0.1) * 10) / 10;
+}
+
+/**
+ * À appeler à la fin d'une session : met à jour la série, puis ajoute l'XP
+ * de la session (avec le bonus de série du jour) à l'historique.
+ * @returns {{ xp: number, base: number, multiplier: number }}
+ */
 export function recordSession({ count, score }) {
   const state = read();
+  const now = Date.now();
+  const today = dayKey(now);
+  const streak = nextStreak(state.streak, now);
+  const multiplier = streakMultiplier(streak.current);
+  const base = sessionXp;
+  const xp = Math.round(base * multiplier);
+  sessionXp = 0;
+
+  let found = false;
+  const history = state.history.map((h) => {
+    if (h.day !== today) return h;
+    found = true;
+    return addDayXp({ ...h, count: h.count + count, score: h.score + score }, xp);
+  });
+  if (!found) history.push(addDayXp({ day: today, count, score }, xp));
+
+  write({ ...state, streak, history });
+  return { xp, base, multiplier };
+}
+
+/**
+ * Session abandonnée (on quitte avant la fin) : l'XP brute déjà gagnée est
+ * créditée au jour, sans bonus de série ni changement de compteur/série.
+ * Sans effet s'il n'y a rien à créditer (donc sûr à appeler deux fois).
+ */
+export function abandonSession() {
+  if (!sessionXp) return;
+  const state = read();
   const today = dayKey();
-  const { streak } = state;
+  const xp = sessionXp;
+  sessionXp = 0;
 
-  let next = streak;
-  if (streak.lastDay !== today) {
-    const yesterday = dayKey(Date.now() - DAY);
-    const current = streak.lastDay === yesterday ? streak.current + 1 : 1;
-    next = {
-      current,
-      best: Math.max(current, streak.best || 0),
-      lastDay: today,
-    };
-  }
+  let found = false;
+  const history = state.history.map((h) => {
+    if (h.day !== today) return h;
+    found = true;
+    return addDayXp(h, xp);
+  });
+  if (!found) history.push(addDayXp({ day: today, count: 0, score: 0 }, xp));
 
-  const history = [...state.history];
-  const existing = history.find((h) => h.day === today);
-  if (existing) {
-    existing.count += count;
-    existing.score += score;
-  } else {
-    history.push({ day: today, count, score });
-  }
-
-  write({ ...state, streak: next, history: history.slice(-90) });
+  write({ ...state, history });
 }
 
 /* ───────────────── Lecture ───────────────── */
 
-/** Un item est « dû » si l'intervalle de sa boîte est écoulé. */
+/** Un item est « dû » quand sa date de révision FSRS est passée. */
 export function isDue(entry, now = Date.now()) {
-  if (!entry || !entry.lastSeen) return true;
-  const days = BOX_INTERVALS_DAYS[Math.min(entry.box, MAX_BOX) - 1] ?? 0;
-  return now - entry.lastSeen >= days * DAY;
+  if (!entry) return true;
+  return normalizeEntry(entry, now).due <= now;
 }
 
 export function getEntry(sourceKey) {
@@ -230,32 +365,33 @@ export function getEntry(sourceKey) {
 }
 
 /**
- * Poids de tirage d'un item hors révision due, par boîte (index = box - 1) :
+ * Poids de tirage d'un item pas encore dû, par palier de maîtrise :
  * plus un mot est acquis, plus il se fait rare dans les tirages aléatoires.
  */
-export const NOT_DUE_WEIGHTS = [0.5, 0.3, 0.15, 0.08, 0.03];
+export const NOT_DUE_WEIGHTS = { learning: 0.5, almost: 0.15, mastered: 0.03 };
 
 /**
  * Poids de tirage d'un item (tirage pondéré, voir buildSession) :
  *  - jamais vu        → 1
- *  - dû               → 1.5 à ~3.5 selon le taux d'échec (révisions d'abord)
- *  - pas encore dû    → NOT_DUE_WEIGHTS[box - 1] (0.5 → 0.03)
+ *  - dû               → 1.5 à ~3.5 selon le taux d'échec (révisions d'abord),
+ *                       un peu moins si l'élément est stable
+ *  - pas encore dû    → NOT_DUE_WEIGHTS[palier] (0.5 → 0.03)
  */
 export function selectionWeight(sourceKey, now = Date.now(), state = read()) {
-  const entry = state.items[sourceKey];
-  if (!entry) return 1;
-  const box = Math.min(Math.max(entry.box || 1, 1), MAX_BOX);
-  if (isDue(entry, now)) {
+  const raw = state.items[sourceKey];
+  if (!raw) return 1;
+  const entry = normalizeEntry(raw, now);
+  if (entry.due <= now) {
     const failRate = entry.seen ? entry.wrong / entry.seen : 0;
-    return 1.5 + failRate * 2 - (box - 1) * 0.1;
+    return 1.5 + failRate * 2 - 0.1 * Math.min(entry.stability / 5, 4);
   }
-  return NOT_DUE_WEIGHTS[box - 1];
+  return NOT_DUE_WEIGHTS[tierOf(entry)] ?? 1;
 }
 
-/** Item maîtrisé (boîte max) et pas encore à revoir. */
+/** Item maîtrisé et pas encore à revoir. */
 export function isMasteredNotDue(sourceKey, now = Date.now(), state = read()) {
   const entry = state.items[sourceKey];
-  return Boolean(entry && entry.box >= MAX_BOX && !isDue(entry, now));
+  return Boolean(entry && tierOf(entry) === "mastered" && !isDue(entry, now));
 }
 
 /**
@@ -281,7 +417,10 @@ export function getDueEntries(now = Date.now(), items = read().items) {
     .sort((a, b) => {
       const failA = a.entry.seen ? a.entry.wrong / a.entry.seen : 0;
       const failB = b.entry.seen ? b.entry.wrong / b.entry.seen : 0;
-      return failB - failA || a.entry.box - b.entry.box;
+      return (
+        failB - failA ||
+        normalizeEntry(a.entry, now).due - normalizeEntry(b.entry, now).due
+      );
     });
 }
 
@@ -291,7 +430,7 @@ export function getStats() {
   const now = Date.now();
 
   const due = entries.filter(([, e]) => isDue(e, now)).length;
-  const mastered = entries.filter(([, e]) => e.box >= MAX_BOX).length;
+  const mastered = entries.filter(([, e]) => tierOf(e) === "mastered").length;
   const seen = entries.length;
   const totalAnswers = entries.reduce((n, [, e]) => n + e.seen, 0);
   const totalCorrect = entries.reduce((n, [, e]) => n + e.correct, 0);
@@ -317,5 +456,6 @@ export function getWeak(n = 20) {
 }
 
 export function reset() {
+  sessionXp = 0;
   write(EMPTY());
 }
