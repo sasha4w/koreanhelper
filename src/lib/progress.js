@@ -18,6 +18,29 @@ export const GUEST_KEY = "kh:progress:v1";
 let KEY = GUEST_KEY;
 const DAY = 24 * 60 * 60 * 1000;
 
+/** XP brute gagnée depuis la dernière fin de session (pas stockée). */
+let sessionXp = 0;
+export const XP_CORRECT = 10;
+export const XP_WRONG = 2;
+
+/**
+ * XP de l'ancienne formule (10 par bonne réponse, +25 par élément maîtrisé).
+ * Sert une seule fois, pour figer `xpBase` d'un état qui n'en a pas encore :
+ * personne ne perd de niveau au passage au nouveau système.
+ */
+export function legacyXp(items) {
+  let xp = 0;
+  for (const e of Object.values(items || {})) {
+    xp += (e.correct || 0) * XP_CORRECT;
+    if (tierOf(e) === "mastered") xp += 25;
+  }
+  return xp;
+}
+
+function withXpBase(state) {
+  return state.xpBase == null ? { ...state, xpBase: legacyXp(state.items) } : state;
+}
+
 const EMPTY = () => ({
   items: {},
   streak: { current: 0, best: 0, lastDay: null },
@@ -31,21 +54,21 @@ function read() {
   if (memory) return memory;
   try {
     const raw = localStorage.getItem(KEY);
-    memory = raw ? { ...EMPTY(), ...JSON.parse(raw) } : EMPTY();
+    memory = withXpBase(raw ? { ...EMPTY(), ...JSON.parse(raw) } : EMPTY());
   } catch {
-    memory = EMPTY();
+    memory = withXpBase(EMPTY());
   }
   return memory;
 }
 
 function write(state) {
-  memory = state;
+  memory = withXpBase(state);
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    localStorage.setItem(KEY, JSON.stringify(memory));
   } catch {
     // stockage plein ou refusé : on garde l'état en mémoire pour la session
   }
-  listeners.forEach((fn) => fn(state));
+  listeners.forEach((fn) => fn(memory));
 }
 
 /** S'abonne aux changements (pour rafraîchir l'accueil). */
@@ -66,6 +89,7 @@ export function switchStore(key = GUEST_KEY) {
   if (key === KEY) return;
   KEY = key;
   memory = null;
+  sessionXp = 0;
   listeners.forEach((fn) => fn(read()));
 }
 
@@ -78,9 +102,9 @@ export function replaceState(state) {
 export function peekStore(key) {
   try {
     const raw = localStorage.getItem(key);
-    return raw ? { ...EMPTY(), ...JSON.parse(raw) } : EMPTY();
+    return withXpBase(raw ? { ...EMPTY(), ...JSON.parse(raw) } : EMPTY());
   } catch {
-    return EMPTY();
+    return withXpBase(EMPTY());
   }
 }
 
@@ -97,11 +121,12 @@ export function clearStore(key) {
  * Idempotent : fusionner deux fois le même état ne double rien.
  *  - items   : pour chaque clé, l'entrée vue le plus récemment
  *  - streak  : celle dont le dernier jour est le plus récent ; best = max
- *  - history : par jour, l'entrée avec le plus d'exercices
+ *  - history : par jour, l'entrée avec le plus d'exercices (son xp suit)
+ *  - xpBase  : la plus grande
  */
 export function mergeStates(a, b) {
-  const A = { ...EMPTY(), ...(a || {}) };
-  const B = { ...EMPTY(), ...(b || {}) };
+  const A = withXpBase({ ...EMPTY(), ...(a || {}) });
+  const B = withXpBase({ ...EMPTY(), ...(b || {}) });
 
   const items = { ...A.items };
   for (const [key, entry] of Object.entries(B.items || {})) {
@@ -124,11 +149,9 @@ export function mergeStates(a, b) {
     const prev = byDay.get(h.day);
     if (!prev || (h.count || 0) > (prev.count || 0)) byDay.set(h.day, { ...h });
   }
-  const history = [...byDay.values()]
-    .sort((x, y) => x.day.localeCompare(y.day))
-    .slice(-90);
+  const history = [...byDay.values()].sort((x, y) => x.day.localeCompare(y.day));
 
-  return { items, streak, history };
+  return { items, streak, history, xpBase: Math.max(A.xpBase, B.xpBase) };
 }
 
 const dayKey = (ts = Date.now()) => new Date(ts).toISOString().slice(0, 10);
@@ -155,6 +178,7 @@ export function recordAnswer(sourceKey, ok, { easy = false } = {}) {
   const keepSchedule = ok && easy && prev && prev.stability >= MASTERED_DAYS;
   const scheduled = keepSchedule ? prev : review(prev, ratingFor(ok, easy), now);
 
+  sessionXp += ok ? XP_CORRECT : XP_WRONG;
   write({
     ...state,
     items: {
@@ -195,33 +219,45 @@ export function upgradeToEasy(sourceKey, previousEntry) {
   });
 }
 
-/** À appeler à la fin d'une session : met à jour la série et l'historique. */
+/** Série telle qu'elle sera après une session aujourd'hui. */
+export function nextStreak(streak, now = Date.now()) {
+  const today = dayKey(now);
+  if (streak?.lastDay === today) return streak;
+  const yesterday = dayKey(now - DAY);
+  const current = streak?.lastDay === yesterday ? (streak.current || 0) + 1 : 1;
+  return { current, best: Math.max(current, streak?.best || 0), lastDay: today };
+}
+
+/** Bonus de série : +10 % par jour d'affilée, plafonné à +50 %. */
+export function streakMultiplier(days) {
+  return Math.round((1 + Math.min(Math.max(days || 0, 0), 5) * 0.1) * 10) / 10;
+}
+
+/**
+ * À appeler à la fin d'une session : met à jour la série, puis ajoute l'XP
+ * de la session (avec le bonus de série du jour) à l'historique.
+ * @returns {{ xp: number, base: number, multiplier: number }}
+ */
 export function recordSession({ count, score }) {
   const state = read();
-  const today = dayKey();
-  const { streak } = state;
+  const now = Date.now();
+  const today = dayKey(now);
+  const streak = nextStreak(state.streak, now);
+  const multiplier = streakMultiplier(streak.current);
+  const base = sessionXp;
+  const xp = Math.round(base * multiplier);
+  sessionXp = 0;
 
-  let next = streak;
-  if (streak.lastDay !== today) {
-    const yesterday = dayKey(Date.now() - DAY);
-    const current = streak.lastDay === yesterday ? streak.current + 1 : 1;
-    next = {
-      current,
-      best: Math.max(current, streak.best || 0),
-      lastDay: today,
-    };
-  }
+  let found = false;
+  const history = state.history.map((h) => {
+    if (h.day !== today) return h;
+    found = true;
+    return { ...h, count: h.count + count, score: h.score + score, xp: (h.xp || 0) + xp };
+  });
+  if (!found) history.push({ day: today, count, score, xp });
 
-  const history = [...state.history];
-  const existing = history.find((h) => h.day === today);
-  if (existing) {
-    existing.count += count;
-    existing.score += score;
-  } else {
-    history.push({ day: today, count, score });
-  }
-
-  write({ ...state, streak: next, history: history.slice(-90) });
+  write({ ...state, streak, history });
+  return { xp, base, multiplier };
 }
 
 /* ───────────────── Lecture ───────────────── */
@@ -328,5 +364,6 @@ export function getWeak(n = 20) {
 }
 
 export function reset() {
+  sessionXp = 0;
   write(EMPTY());
 }

@@ -16,15 +16,13 @@ export { tierOf };
 /* ───────────────── XP et niveau ───────────────── */
 
 /**
- * XP : 10 par bonne réponse, +25 par élément maîtrisé.
+ * XP totale : XP figée de l'ancien système (xpBase) + XP gagnée jour par
+ * jour (history[].xp : 10 par bonne réponse, 2 par erreur, bonus de série).
  * Niveau n atteint à 50·n·(n−1) XP (paliers de plus en plus longs).
  */
 export function xpOf(state) {
-  let xp = 0;
-  for (const e of Object.values(state.items || {})) {
-    xp += (e.correct || 0) * 10;
-    if (tierOf(e) === "mastered") xp += 25;
-  }
+  let xp = state.xpBase || 0;
+  for (const h of state.history || []) xp += h.xp || 0;
   return xp;
 }
 
@@ -121,7 +119,7 @@ export function lastDays(history, n = 14, now = Date.now()) {
   for (let i = n - 1; i >= 0; i--) {
     const day = dayKey(now - i * DAY);
     const h = byDay.get(day);
-    out.push({ day, count: h?.count || 0, score: h?.score || 0 });
+    out.push({ day, count: h?.count || 0, score: h?.score || 0, xp: h?.xp || 0 });
   }
   return out;
 }
@@ -171,7 +169,7 @@ export const BADGE_MAX_LEVEL = 5;
  * Succès à 5 niveaux. Chaque famille a ses 5 paliers ; `level` compte les
  * paliers franchis, `target` est le prochain (le dernier une fois au maximum).
  * Calculés sur les éléments et le record de série, pas sur l'historique
- * (limité à 90 jours).
+ * (qui ne remonte pas avant la mise en place de l'XP).
  */
 export function badges(state, { vocabTotal = 0 } = {}) {
   const items = Object.entries(state.items || {});

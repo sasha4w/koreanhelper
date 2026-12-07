@@ -20,11 +20,14 @@ import { synonymExercise } from "../src/lib/exercises/sentences.js";
 import {
   getDueEntries,
   getState,
+  legacyXp,
   mergeStates,
   recordAnswer,
+  recordSession,
   replaceState,
   reset,
   selectionWeight,
+  streakMultiplier,
   upgradeToEasy,
   withoutOrphans,
 } from "../src/lib/progress.js";
@@ -598,6 +601,30 @@ check(
 );
 reset();
 
+/* ── 8b. XP ── */
+check(
+  "bonus de série : +10 %/jour, plafonné à +50 %",
+  streakMultiplier(0) === 1 && streakMultiplier(3) === 1.3 && streakMultiplier(9) === 1.5,
+);
+check("ancienne XP : 10/bonne réponse + 25/maîtrisé", legacyXp({ a: { correct: 3, box: 5 } }) === 55);
+reset();
+recordAnswer("vocab:3", true);
+recordAnswer("vocab:4", false);
+const sessXp = recordSession({ count: 2, score: 1 });
+check(
+  "XP de session : 10 + 2, bonus du 1er jour de série ×1,1",
+  sessXp.base === 12 && sessXp.multiplier === 1.1 && sessXp.xp === 13,
+  JSON.stringify(sessXp),
+);
+check(
+  "XP rangée dans l'historique du jour",
+  getState().history.at(-1).xp === 13 && xpOf(getState()) === 13,
+);
+check("XP de session remise à zéro", recordSession({ count: 0, score: 0 }).base === 0);
+replaceState({ items: { a: { box: 1, seen: 2, correct: 2, wrong: 0, lastSeen: 1 } } });
+check("ancien état : xpBase calculée une fois", getState().xpBase === 20);
+reset();
+
 /* ── 9. Appariement noté paire par paire ── */
 const matchExo = {
   kind: "matching",
@@ -778,11 +805,30 @@ check("fusion : série la plus récente, record max", merged.streak.current === 
 check("fusion : historique par jour sans doublon", merged.history.length === 2 && merged.history[0].count === 10);
 check("fusion : idempotente", JSON.stringify(mergeStates(merged, devB)) === JSON.stringify(merged));
 check("fusion : état vide accepté", Object.keys(mergeStates(null, devA).items).length === 2);
+check(
+  "fusion : xpBase = max",
+  mergeStates({ xpBase: 30 }, { xpBase: 50 }).xpBase === 50,
+);
+const longHistory = Array.from({ length: 120 }, (_, i) => ({
+  day: new Date(Date.UTC(2026, 0, 1) + i * DAY_MS).toISOString().slice(0, 10),
+  count: 1,
+  score: 1,
+  xp: 10,
+}));
+check(
+  "fusion : historique plus coupé à 90 jours",
+  mergeStates({ history: longHistory }, null).history.length === 120,
+);
 
 /* ── 14. Tableau de bord ── */
 check("niveau 1 à 0 XP", levelOf(0).level === 1 && levelOf(0).pct === 0);
 check("niveau 2 à 100 XP", levelOf(100).level === 2);
-check("XP : 10/bonne réponse + 25/maîtrisé", xpOf({ items: { a: { correct: 3, box: 5 } } }) === 55);
+check("XP : base figée + historique", xpOf({ xpBase: 40, history: [{ xp: 10 }, { xp: 5 }, {}] }) === 55);
+check("niveau 3 à 300 XP", levelOf(300).level === 3 && levelOf(299).level === 2);
+check(
+  "14 derniers jours : XP du jour",
+  lastDays([{ day: new Date().toISOString().slice(0, 10), count: 2, score: 1, xp: 13 }], 14).at(-1).xp === 13,
+);
 const grid = activityGrid([{ day: new Date().toISOString().slice(0, 10), count: 7, score: 5 }], 15);
 check("activité : 15 semaines", grid.cells.length === 105 && grid.max === 7);
 check("activité : aujourd'hui compté", grid.cells.some((c) => c.count === 7 && !c.future));
