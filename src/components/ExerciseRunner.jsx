@@ -86,7 +86,7 @@ export default function ExerciseRunner({
   }, [finished, pct, score]);
 
   const handleResult = useCallback(
-    (exo, ok, given, detail, assisted = false) => {
+    (exo, ok, given, detail, assisted = false, gaveUp = false) => {
       // Réponse juste mais aidée par l'indice : ni point, ni combo,
       // ni progression (sinon l'indice fausserait la maîtrise).
       if (ok && assisted) {
@@ -110,7 +110,7 @@ export default function ExerciseRunner({
       const upgradable = [];
       if (trackProgress && !assisted) {
         for (const u of progressUpdates(exo, ok, detail)) {
-          const prev = recordAnswer(u.key, u.ok, { easy: u.easy });
+          const prev = recordAnswer(u.key, u.ok, { easy: u.easy, noXp: gaveUp });
           if (ok && u.ok && !u.easy) upgradable.push({ key: u.key, prev });
         }
       }
@@ -275,7 +275,7 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
     setSubmitted(true);
     setDetail(result.detail);
     setOk(result.ok);
-    setEasyTargets(onResult(exo, result.ok, value, result.detail, hintShown) || []);
+    setEasyTargets(onResult(exo, result.ok, value, result.detail, hintShown, forceWrong) || []);
   };
 
   const markEasy = () => {

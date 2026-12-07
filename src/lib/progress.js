@@ -23,6 +23,46 @@ export const XP_CORRECT = 10;
 export const XP_WRONG = 2;
 
 /**
+ * Identifiant de cet appareil (jamais synchronisé). L'XP du jour est rangée
+ * par appareil (`xpBy`) : deux appareils le même jour s'additionnent, et une
+ * fusion répétée ne double rien (max par appareil, puis somme).
+ */
+const DEVICE_KEY = "kh:device";
+let device = null;
+function deviceId() {
+  if (device) return device;
+  try {
+    device = localStorage.getItem(DEVICE_KEY);
+  } catch {
+    /* stockage indisponible */
+  }
+  if (!device) {
+    device = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    try {
+      localStorage.setItem(DEVICE_KEY, device);
+    } catch {
+      /* stockage indisponible : identifiant valable le temps de l'onglet */
+    }
+  }
+  return device;
+}
+
+/** XP d'un jour par appareil. Une entrée sans détail compte comme un appareil « _ ». */
+export function xpParts(h) {
+  if (h?.xpBy && typeof h.xpBy === "object") return h.xpBy;
+  return typeof h?.xp === "number" && h.xp > 0 ? { _: h.xp } : {};
+}
+const sumParts = (parts) => Object.values(parts).reduce((t, v) => t + (v || 0), 0);
+
+/** Ajoute de l'XP à la part de cet appareil pour le jour `h`. */
+function addDayXp(h, xp) {
+  const xpBy = { ...xpParts(h) };
+  const d = deviceId();
+  xpBy[d] = (xpBy[d] || 0) + xp;
+  return { ...h, xpBy, xp: sumParts(xpBy) };
+}
+
+/**
  * XP de l'ancienne formule (10 par bonne réponse, +25 par élément maîtrisé).
  * Sert une seule fois, pour figer `xpBase` d'un état qui n'en a pas encore :
  * personne ne perd de niveau au passage au nouveau système.
@@ -128,8 +168,8 @@ export function clearStore(key) {
  * Idempotent : fusionner deux fois le même état ne double rien.
  *  - items   : pour chaque clé, l'entrée vue le plus récemment
  *  - streak  : celle dont le dernier jour est le plus récent ; best = max
- *  - history : par jour, l'entrée avec le plus d'exercices ; son xp devient
- *              la plus grande des deux (jamais d'XP perdue)
+ *  - history : par jour, l'entrée avec le plus d'exercices ; l'XP est
+ *              fusionnée par appareil (max), puis additionnée
  *  - xpBase  : la plus grande
  */
 export function mergeStates(a, b) {
@@ -168,7 +208,13 @@ export function mergeStates(a, b) {
     }
     const winner = (h.count || 0) > (prev.count || 0) ? { ...h } : prev;
     if (typeof prev.xp === "number" || typeof h.xp === "number") {
-      winner.xp = Math.max(prev.xp || 0, h.xp || 0);
+      const xpBy = { ...xpParts(prev) };
+      for (const [d, v] of Object.entries(xpParts(h))) {
+        xpBy[d] = Math.max(xpBy[d] || 0, v || 0);
+      }
+      winner.xp = sumParts(xpBy);
+      if (Object.keys(xpBy).length) winner.xpBy = xpBy;
+      else delete winner.xpBy;
     }
     byDay.set(h.day, winner);
   }
@@ -188,10 +234,11 @@ const dayKey = (ts = Date.now()) => new Date(ts).toISOString().slice(0, 10);
  *
  * @param {string} sourceKey ex. "vocab:123"
  * @param {boolean} ok
- * @param {{ easy?: boolean }} [opts] easy : exercice de reconnaissance (QCM…)
+ * @param {{ easy?: boolean, noXp?: boolean }} [opts] easy : exercice de
+ *   reconnaissance (QCM…) ; noXp : « Je ne sais pas » (aucune XP)
  * @returns l'entrée d'avant la réponse (null si jamais vu), pour « C'était facile »
  */
-export function recordAnswer(sourceKey, ok, { easy = false } = {}) {
+export function recordAnswer(sourceKey, ok, { easy = false, noXp = false } = {}) {
   if (!sourceKey) return null;
   const state = read();
   const now = Date.now();
@@ -201,7 +248,7 @@ export function recordAnswer(sourceKey, ok, { easy = false } = {}) {
   const keepSchedule = ok && easy && prev && tierOf(prev) === "mastered";
   const scheduled = keepSchedule ? prev : review(prev, ratingFor(ok, easy), now);
 
-  sessionXp += ok ? XP_CORRECT : XP_WRONG;
+  if (!noXp) sessionXp += ok ? XP_CORRECT : XP_WRONG;
   write({
     ...state,
     items: {
@@ -275,9 +322,9 @@ export function recordSession({ count, score }) {
   const history = state.history.map((h) => {
     if (h.day !== today) return h;
     found = true;
-    return { ...h, count: h.count + count, score: h.score + score, xp: (h.xp || 0) + xp };
+    return addDayXp({ ...h, count: h.count + count, score: h.score + score }, xp);
   });
-  if (!found) history.push({ day: today, count, score, xp });
+  if (!found) history.push(addDayXp({ day: today, count, score }, xp));
 
   write({ ...state, streak, history });
   return { xp, base, multiplier };
@@ -299,9 +346,9 @@ export function abandonSession() {
   const history = state.history.map((h) => {
     if (h.day !== today) return h;
     found = true;
-    return { ...h, xp: (h.xp || 0) + xp };
+    return addDayXp(h, xp);
   });
-  if (!found) history.push({ day: today, count: 0, score: 0, xp });
+  if (!found) history.push(addDayXp({ day: today, count: 0, score: 0 }, xp));
 
   write({ ...state, history });
 }

@@ -623,6 +623,8 @@ check(
   getState().history.at(-1).xp === 13 && xpOf(getState()) === 13,
 );
 check("XP de session remise à zéro", recordSession({ count: 0, score: 0 }).base === 0);
+recordAnswer("vocab:5", false, { noXp: true });
+check("« Je ne sais pas » : 0 XP", recordSession({ count: 1, score: 0 }).base === 0);
 replaceState({ items: { a: { box: 1, seen: 2, correct: 2, wrong: 0, lastSeen: 1 } } });
 check("ancien état : xpBase calculée une fois", getState().xpBase === 20);
 reset();
@@ -838,6 +840,21 @@ check(
   dayMerge.history[0].count === 5 && dayMerge.history[0].xp === 40,
   JSON.stringify(dayMerge.history),
 );
+const twoDevices = mergeStates(
+  { history: [{ day: "2026-12-01", count: 4, score: 4, xp: 30, xpBy: { a: 30 } }] },
+  { history: [{ day: "2026-12-01", count: 2, score: 1, xp: 20, xpBy: { b: 20 } }] },
+);
+check(
+  "fusion : deux appareils le même jour, XP additionnée",
+  twoDevices.history[0].xp === 50 && twoDevices.history[0].count === 4,
+  JSON.stringify(twoDevices.history),
+);
+check(
+  "fusion : deux appareils, refusionner ne double rien",
+  mergeStates(twoDevices, twoDevices).history[0].xp === 50 &&
+    mergeStates(twoDevices, { history: [{ day: "2026-12-01", count: 2, score: 1, xp: 25, xpBy: { b: 25 } }] })
+      .history[0].xp === 55,
+);
 check("fusion : jour sans xp, idempotente", JSON.stringify(mergeStates(dayMerge, dayMerge)) === JSON.stringify(dayMerge));
 check(
   "fusion : entrées sans xp restent sans xp",
@@ -934,6 +951,12 @@ check(
   "diff : xpBase modifiée = stats envoyées",
   diffForServer({ ...fromRows, xpBase: 500 }, snap).stats?.xpBase === 500,
 );
+{
+  const byRows = rowsToState({ history: [{ day: "2026-11-22", count: 1, score: 1, xp: 30, xp_by: { b: 20, a: 10 } }] });
+  check("lignes → état : XP par appareil", byRows.history[0].xpBy.a === 10);
+  const byLocal = { ...byRows, history: [{ ...byRows.history[0], xpBy: { a: 10, b: 20 } }] };
+  check("diff : ordre des appareils sans effet", diffForServer(byLocal, snapshotOf(byRows)).history.length === 0);
+}
 check("diff : XP du jour modifiée = jour renvoyé", diffForServer({ ...fromRows, history: [{ ...fromRows.history[0], xp: 99 }] }, snap).history.length === 1);
 check("diff : premier envoi = tout", diffForServer(fromRows, emptySnapshot()).items.length === 3);
 

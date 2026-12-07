@@ -13,8 +13,10 @@
 --    difficulté = 3 + 6 × taux d'échec (entre 1 et 10),
 --    reps = seen, lapses = wrong, last_review = last_seen.
 -- 3. Index sur la date de révision.
--- 4. XP : user_history.xp (XP gagnée par jour), user_stats.xp_base (XP de
---    l'ancienne formule, figée une seule fois : personne ne perd de niveau).
+-- 4. XP : user_history.xp (XP gagnée par jour) et user_history.xp_by (la
+--    même XP par appareil : deux appareils le même jour s'additionnent),
+--    user_stats.xp_base (XP de l'ancienne formule, figée une seule fois :
+--    personne ne perd de niveau).
 -- 5. sync_progress remplacée (mêmes paramètres). Un ancien client qui
 --    n'envoie que `box` voit sa ligne convertie avec la règle du point 2.
 --
@@ -89,6 +91,52 @@ create index if not exists user_progress_items_fsrs_due_idx
 
 alter table public.user_history
   add column if not exists xp integer not null default 0 check (xp >= 0);
+alter table public.user_history
+  add column if not exists xp_by jsonb not null default '{}'::jsonb;
+
+-- XP par appareil d'un jour. Sans détail, l'XP compte comme un appareil « _ »
+-- (même règle que xpParts, progress.js).
+create or replace function public.xp_parts(p_xp integer, p_by jsonb)
+returns jsonb
+language sql immutable
+set search_path = public
+as $$
+  select case
+    when jsonb_typeof(p_by) = 'object' and p_by <> '{}'::jsonb then p_by
+    when coalesce(p_xp, 0) > 0 then jsonb_build_object('_', p_xp)
+    else '{}'::jsonb
+  end
+$$;
+
+-- Fusion : par appareil, la plus grande valeur (une fusion répétée ne double rien).
+create or replace function public.merge_xp_parts(a jsonb, b jsonb)
+returns jsonb
+language sql immutable
+set search_path = public
+as $$
+  select coalesce(jsonb_object_agg(k, v), '{}'::jsonb)
+  from (
+    select key as k,
+           max(case when jsonb_typeof(value) = 'number'
+                    then greatest((value::text)::numeric, 0)::int else 0 end) as v
+    from (
+      select * from jsonb_each(coalesce(a, '{}'::jsonb))
+      union all
+      select * from jsonb_each(coalesce(b, '{}'::jsonb))
+    ) parts
+    group by key
+  ) merged
+$$;
+
+create or replace function public.sum_xp_parts(p jsonb)
+returns integer
+language sql immutable
+set search_path = public
+as $$
+  select coalesce(sum(case when jsonb_typeof(value) = 'number'
+                           then (value::text)::numeric else 0 end), 0)::int
+  from jsonb_each(coalesce(p, '{}'::jsonb))
+$$;
 
 do $$
 begin
@@ -114,7 +162,7 @@ end $$;
                   learningSteps, lastReview }, …]   (dates en ms)
                  Sans `stability` (ancien client) : carte calculée depuis `box`.
    p_stats   : { current, best, lastDay, xpBase } ou null
-   p_history : [{ day, count, score, xp }, …]
+   p_history : [{ day, count, score, xp, xpBy }, …]  (xpBy : { appareil: xp })
    SECURITY INVOKER : la fonction s'exécute avec les droits (et la RLS)
    de l'utilisateur connecté. */
 create or replace function public.sync_progress(
@@ -223,24 +271,38 @@ begin
       updated_at = now();
   end if;
 
-  -- Activité : par jour, le plus d'exercices ; l'XP ne baisse jamais
-  insert into user_history as t (user_id, day, count, score, xp)
-  select auth.uid(), (h->>'day')::date,
-         coalesce((h->>'count')::int, 0),
-         coalesce((h->>'score')::int, 0),
-         greatest(coalesce((h->>'xp')::int, 0), 0)
-  from jsonb_array_elements(coalesce(p_history, '[]'::jsonb)) as h
-  where h->>'day' is not null
+  -- Activité : par jour, le plus d'exercices ; l'XP est fusionnée par
+  -- appareil (max) puis additionnée : deux appareils le même jour s'ajoutent
+  insert into user_history as t (user_id, day, count, score, xp, xp_by)
+  select auth.uid(), d.day, d.count, d.score,
+         sum_xp_parts(d.parts), d.parts
+  from (
+    select (h->>'day')::date as day,
+           coalesce((h->>'count')::int, 0) as count,
+           coalesce((h->>'score')::int, 0) as score,
+           merge_xp_parts(
+             xp_parts(greatest(coalesce((h->>'xp')::int, 0), 0), h->'xpBy'),
+             '{}'::jsonb
+           ) as parts
+    from jsonb_array_elements(coalesce(p_history, '[]'::jsonb)) as h
+    where h->>'day' is not null
+  ) d
   on conflict (user_id, day) do update set
     count = greatest(t.count, excluded.count),
     score = case when excluded.count > t.count then excluded.score else t.score end,
-    xp    = greatest(t.xp, excluded.xp)
-  where excluded.count > t.count or excluded.xp > t.xp;
+    xp_by = merge_xp_parts(xp_parts(t.xp, t.xp_by), excluded.xp_by),
+    xp    = sum_xp_parts(merge_xp_parts(xp_parts(t.xp, t.xp_by), excluded.xp_by));
 end;
 $$;
 
 revoke all on function public.sync_progress(jsonb, jsonb, jsonb) from public, anon;
 grant execute on function public.sync_progress(jsonb, jsonb, jsonb) to authenticated;
+revoke all on function public.xp_parts(integer, jsonb) from public, anon;
+revoke all on function public.merge_xp_parts(jsonb, jsonb) from public, anon;
+revoke all on function public.sum_xp_parts(jsonb) from public, anon;
+grant execute on function public.xp_parts(integer, jsonb) to authenticated;
+grant execute on function public.merge_xp_parts(jsonb, jsonb) to authenticated;
+grant execute on function public.sum_xp_parts(jsonb) to authenticated;
 
 commit;
 

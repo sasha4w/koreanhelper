@@ -17,7 +17,13 @@ const ITEM_FIELDS = [
 // Signature calculée sur l'entrée telle que stockée (une ancienne entrée
 // `box` garde sa signature tant qu'elle n'est pas révisée).
 const itemSig = (e) => [...ITEM_FIELDS, "box"].map((f) => e[f] ?? "").join("|");
-const histSig = (h) => `${h.count}|${h.score}|${h.xp || 0}`;
+// xpBy trié : jsonb ne garde pas l'ordre des clés.
+const partsSig = (by) =>
+  Object.entries(by || {})
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([d, v]) => `${d}:${v}`)
+    .join(",");
+const histSig = (h) => `${h.count}|${h.score}|${h.xp || 0}|${partsSig(h.xpBy)}`;
 const statsSig = (state) => {
   const s = state.streak;
   return `${s?.current || 0}|${s?.best || 0}|${s?.lastDay || ""}|${state.xpBase || 0}`;
@@ -55,7 +61,11 @@ export function rowsToState({ items = [], stats = null, history = [] }) {
     if (stats.xp_base != null) state.xpBase = stats.xp_base;
   }
   state.history = history
-    .map((h) => ({ day: h.day, count: h.count, score: h.score, xp: h.xp || 0 }))
+    .map((h) => {
+      const row = { day: h.day, count: h.count, score: h.score, xp: h.xp || 0 };
+      if (h.xp_by && Object.keys(h.xp_by).length) row.xpBy = h.xp_by;
+      return row;
+    })
     .sort((a, b) => a.day.localeCompare(b.day));
   return state;
 }
