@@ -39,7 +39,19 @@ function resultTier(pct) {
  * Moteur d'exécution commun à toutes les sessions (quiz, exercices générés,
  * exercices écrits à la main). Il ne sait rien de la provenance des exercices.
  */
-export default function ExerciseRunner({
+export default function ExerciseRunner({ onRestart, ...props }) {
+  // Une relance peut redonner la même liste (même `key` côté page) : ce
+  // compteur remonte la session pour sortir de l'écran de résultat.
+  const [run, setRun] = useState(0);
+  const restart = (pool) => {
+    setRun((r) => r + 1);
+    onRestart?.(pool);
+  };
+
+  return <Session key={run} {...props} onRestart={restart} />;
+}
+
+function Session({
   exercises,
   title,
   onQuit,
