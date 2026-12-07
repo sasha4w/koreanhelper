@@ -130,7 +130,7 @@ export default function Progres() {
           <p className="pg-xp">
             <Zap /> <strong>{level.xp.toLocaleString("fr-FR")}</strong> XP
           </p>
-          <div className="pg-xp-bar" aria-label={`${level.pct} % vers le niveau ${level.level + 1}`}>
+          <div className="pg-xp-bar" role="img" aria-label={`${level.pct} % vers le niveau ${level.level + 1}`}>
             <span style={{ "--w": `${level.pct}%` }} />
           </div>
           <p className="pg-xp-next">
