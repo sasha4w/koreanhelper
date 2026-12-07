@@ -59,6 +59,18 @@ export default function ExerciseRunner({
   const [sessionXp, setSessionXp] = useState(null);
   const scoreRef = useRef(null);
   const finishedRef = useRef(false);
+  // « Refaire » renvoie une nouvelle liste (même clé de composant) : on
+  // repart de zéro dès que l'identité de `exercises` change.
+  const [runFor, setRunFor] = useState(exercises);
+  if (runFor !== exercises) {
+    setRunFor(exercises);
+    setIndex(0);
+    setScore(0);
+    setMistakes([]);
+    setFinished(false);
+    setCombo(0);
+    setSessionXp(null);
+  }
   const pct = exercises.length ? Math.round((score / exercises.length) * 100) : 0;
 
   const current = exercises[index];
@@ -115,6 +127,11 @@ export default function ExerciseRunner({
     abandonSession();
     onQuit?.();
   }, [onQuit]);
+
+  const restart = (pool) => {
+    finishedRef.current = false;
+    onRestart?.(pool);
+  };
 
   const next = useCallback(() => {
     if (finishedRef.current) return;
@@ -173,7 +190,7 @@ export default function ExerciseRunner({
             </ul>
             <button
               className="btn primary block"
-              onClick={() => onRestart?.(mistakes.map((m) => m.exo))}
+              onClick={() => restart(mistakes.map((m) => m.exo))}
             >
               Réessayer les erreurs ({mistakes.length})
             </button>
@@ -183,7 +200,7 @@ export default function ExerciseRunner({
         <div className="stack tight">
           <button
             className="btn secondary block"
-            onClick={() => onRestart?.(exercises)}
+            onClick={() => restart(exercises)}
           >
             Refaire cette session
           </button>
