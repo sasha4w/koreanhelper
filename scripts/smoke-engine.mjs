@@ -16,6 +16,13 @@ import {
   SYNONYM_GROUPS,
   SYNONYM_TEMPLATES,
 } from "../src/lib/exercises/synonyms.js";
+import {
+  listenQcm,
+  listenSentence,
+  listenWord,
+  soundKey,
+} from "../src/lib/exercises/listening.js";
+import { diffChars } from "../src/lib/exercises/diff.js";
 import { synonymExercise } from "../src/lib/exercises/sentences.js";
 import {
   abandonSession,
@@ -1034,6 +1041,54 @@ check(
   [undefined, []].every(
     (v) => dueKeys(withoutOrphans(stored, v)) === "grammaire:7,vocab:1,vocab:999",
   ),
+);
+
+/* ── Écoute et dictées ── */
+const heard = { id: 1, hangul: "학교", fr: "école", level: 1 };
+const heardQcm = listenQcm.generate(heard, [heard], makeRng(1), {});
+check(
+  "écoute : QCM à 4 écritures distinctes dont la bonne",
+  heardQcm && new Set(heardQcm.choices).size === 4 && heardQcm.choices.includes("학교"),
+);
+check(
+  "écoute : homophones reconnus (개/게, 같이/가치)",
+  soundKey("개") === soundKey("게") &&
+    soundKey("같이") === soundKey("가치") &&
+    soundKey("살") !== soundKey("쌀"),
+);
+const gae = { id: 2, hangul: "개", fr: "chien", level: 1 };
+const ge = { id: 3, hangul: "게", fr: "crabe", level: 1 };
+check(
+  "écoute : un vrai homophone n'est jamais un piège",
+  [1, 2, 3, 4, 5].every(
+    (seed) =>
+      !listenQcm
+        .generate(gae, [gae, ge], makeRng(seed), {})
+        ?.choices.includes("게"),
+  ),
+);
+check(
+  "écoute : dictée d'un mot accepte l'homophone connu",
+  checkAnswer(listenWord.generate(gae, [gae, ge], makeRng(1), {}), "게").ok,
+);
+const dictee = listenSentence.generate(
+  { id: 4, __table: "verbes", level: 1, examples: [{ fr: "J'y vais.", kor: "학교에 가요." }] },
+  [],
+  makeRng(1),
+);
+check(
+  "dictée : espaces et ponctuation finale ignorés",
+  checkAnswer(dictee, "  학교에   가요 ").ok && !checkAnswer(dictee, "학교에가요").ok,
+);
+check(
+  "dictée : différence caractère par caractère",
+  diffChars("학꾜에", "학교에")
+    .map((o) => `${o.type[0]}${o.char}`)
+    .join(" ") === "s학 e꾜 m교 s에",
+);
+check(
+  "dictée : progression sur la leçon source",
+  progressUpdates(dictee, true)[0].key === "verbes:4",
 );
 
 console.log(

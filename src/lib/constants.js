@@ -7,6 +7,7 @@ import {
   Pencil,
   Shuffle,
   ListChecks,
+  Speaker,
 } from "../components/Icon";
 
 /** Couleurs des catégories grammaticales coréennes (parties du discours). */
@@ -45,6 +46,9 @@ export const KIND_LABELS = {
   particle: "Choisir la particule",
   "sentence-blanks": "Phrase à compléter",
   "sentence-build": "Construire la phrase",
+  "listen-qcm": "Écoute : QCM",
+  "listen-word": "Dictée d'un mot",
+  "listen-sentence": "Dictée d'une phrase",
 };
 
 /** Composant icône par type d'exercice (utiliser <KIND_ICONS[kind] />). */
@@ -63,6 +67,9 @@ export const KIND_ICONS = {
   particle: LinkIcon,
   "sentence-blanks": Pencil,
   "sentence-build": Keyboard,
+  "listen-qcm": Speaker,
+  "listen-word": Speaker,
+  "listen-sentence": Speaker,
 };
 
 export const DEFAULT_KIND_ICON = Pencil;
@@ -75,4 +82,6 @@ export const KINDS_NEEDING_IME = new Set([
   "conjugate",
   "sentence-blanks",
   "sentence-build",
+  "listen-word",
+  "listen-sentence",
 ]);
