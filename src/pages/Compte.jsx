@@ -112,11 +112,13 @@ function Account({ user }) {
   const label =
     status.state === "syncing"
       ? "Synchronisation…"
-      : status.state === "error"
-        ? `Échec de synchronisation : ${status.error}`
-        : status.at
-          ? `Synchronisé à ${new Date(status.at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`
-          : "En attente";
+      : status.state === "offline"
+        ? "Hors-ligne : tes réponses seront envoyées au retour du réseau"
+        : status.state === "error"
+          ? `Échec de synchronisation : ${status.error}`
+          : status.at
+            ? `Synchronisé à ${new Date(status.at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`
+            : "En attente";
 
   return (
     <div className="stack loose account">

@@ -70,3 +70,5 @@ export const BarChart = icon("bar_chart");
 export const LogOut = icon("logout");
 export const Cloud = icon("cloud_done");
 export const Calendar = icon("calendar_month");
+export const CloudOff = icon("cloud_off");
+export const Install = icon("install_mobile");

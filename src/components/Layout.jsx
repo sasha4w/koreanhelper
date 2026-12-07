@@ -1,5 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import Nav from "./Nav";
+import PwaBanner from "./PwaBanner";
 import { User } from "./Icon";
 import { useAuth } from "../lib/auth/AuthProvider";
 import "./Layout.css";
@@ -37,7 +38,7 @@ export default function Layout({ children }) {
     <div className="app-shell">
       <header className="app-header">
         <Link to="/" className="app-brand" aria-label="FromageKimbap, accueil">
-          <img className="app-logo" src="/Baguette kimbap.svg" alt="" />
+          <img className="app-logo" src="/favicon.svg" alt="" />
           <span className="app-brand-text">
             <span className="app-title">
               Fromage<span>Kimbap</span>
@@ -49,6 +50,8 @@ export default function Layout({ children }) {
         </Link>
         <AccountButton />
       </header>
+
+      <PwaBanner />
 
       {/* La `key` remonte ce wrapper à chaque changement de route : son
           animation d'entrée en CSS se rejoue automatiquement, sans JS. */}

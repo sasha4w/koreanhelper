@@ -1,0 +1,59 @@
+/* Bandeau PWA : pastille hors-ligne et invite d'installation, sous l'en-tête */
+.pwa-banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4) 0;
+}
+
+.pwa-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--r-pill);
+  font-size: 0.85rem;
+}
+.pwa-pill.offline {
+  background: var(--violet-soft);
+  color: var(--violet);
+  border: 1px solid var(--violet-border-soft);
+}
+.pwa-pill.online {
+  background: var(--success-bg);
+  color: var(--success-strong);
+}
+
+.pwa-install {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.pwa-install button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  border: 0;
+  background: none;
+  color: var(--violet);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.pwa-install-btn {
+  padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);
+  font-weight: 600;
+}
+.pwa-install-close {
+  padding: var(--sp-1) var(--sp-2);
+  color: var(--text-faint) !important;
+}
+.pwa-install button:hover {
+  background: var(--violet-softer);
+}

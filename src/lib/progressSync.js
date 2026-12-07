@@ -30,16 +30,24 @@ import {
  * Ensuite, seules les lignes modifiées sont envoyées (regroupées sur 1,5 s).
  *
  * Hors ligne ou en erreur, l'app continue en local ; l'envoi suivant
- * reprend tout ce qui n'a pas encore été accepté.
+ * reprend tout ce qui n'a pas encore été accepté. L'état local (localStorage)
+ * moins `synced` sert de file d'attente : elle est vidée au retour du réseau
+ * (événement `online`), au retour au premier plan, et toutes les minutes tant
+ * que le dernier envoi a échoué.
  */
 
 const PUSH_DELAY = 1500;
+const RETRY_DELAY = 60 * 1000;
 const userKey = (id) => `${GUEST_KEY}:user:${id}`;
 
 let currentUser = null;
 let unsubscribe = null;
 let timer = null;
 let applying = false;
+let retryTimer = null;
+// Le chargement initial du serveur a-t-il abouti ? Sinon, au retour du
+// réseau, on refait la fusion complète au lieu d'un simple envoi.
+let remoteLoaded = false;
 // Ce que le serveur a déjà (pour n'envoyer que la différence)
 let synced = emptySnapshot();
 
@@ -71,10 +79,31 @@ async function fetchRemote() {
   return rowsToState({ items, history, stats: statsRes.data });
 }
 
+const isOffline = () =>
+  typeof navigator !== "undefined" && navigator.onLine === false;
+
+function scheduleRetry() {
+  if (retryTimer || !currentUser) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    flush();
+  }, RETRY_DELAY);
+}
+
+function cancelRetry() {
+  clearTimeout(retryTimer);
+  retryTimer = null;
+}
+
 async function push() {
   if (!currentUser) return;
   clearTimeout(timer);
   timer = null;
+
+  if (isOffline()) {
+    setStatus({ state: "offline", error: null });
+    return; // l'événement `online` relancera l'envoi
+  }
 
   const state = getState();
   const diff = diffForServer(state, synced);
@@ -91,14 +120,17 @@ async function push() {
   });
   if (error) {
     setStatus({ state: "error", error: error.message });
+    scheduleRetry();
     return;
   }
+  cancelRetry();
   synced = snapshotOf(state);
   setStatus({ state: "synced", at: Date.now(), error: null });
 }
 
 function schedulePush() {
   if (applying || !currentUser) return;
+  if (!remoteLoaded) return; // pas de diff fiable : la fusion complète s'en charge
   clearTimeout(timer);
   timer = setTimeout(push, PUSH_DELAY);
 }
@@ -112,36 +144,73 @@ export async function startSync(userId) {
 
   currentUser = userId;
   synced = emptySnapshot();
+  remoteLoaded = false;
   const guest = peekStore(GUEST_KEY);
   switchStore(userKey(userId));
-  setStatus({ state: "syncing", error: null });
 
+  // La progression invité appartient maintenant au compte
+  applying = true;
+  replaceState(mergeStates(getState(), guest));
+  applying = false;
+  clearStore(GUEST_KEY);
+
+  unsubscribe = subscribe(schedulePush);
+  window.addEventListener("online", flush);
+  document.addEventListener("visibilitychange", onVisible);
+
+  await loadAndMerge(userId);
+}
+
+/** Charge le serveur, fusionne avec le local, puis envoie la différence. */
+async function loadAndMerge(userId) {
+  if (isOffline()) {
+    setStatus({ state: "offline", error: null });
+    return;
+  }
+  setStatus({ state: "syncing", error: null });
   try {
     const remote = await fetchRemote();
     if (currentUser !== userId) return; // déconnecté entre-temps
     synced = snapshotOf(remote);
+    remoteLoaded = true;
     applying = true;
-    replaceState(mergeStates(mergeStates(getState(), remote), guest));
+    replaceState(mergeStates(getState(), remote));
     applying = false;
-    clearStore(GUEST_KEY);
     await push();
   } catch (err) {
     applying = false;
-    // Hors ligne : on garde le cache local + invité ; tout sera renvoyé
-    replaceState(mergeStates(getState(), guest));
-    clearStore(GUEST_KEY);
-    setStatus({ state: "error", error: err?.message || String(err) });
+    // Hors ligne ou serveur injoignable : on garde le local, tout sera renvoyé
+    if (currentUser !== userId) return;
+    setStatus(
+      isOffline()
+        ? { state: "offline", error: null }
+        : { state: "error", error: err?.message || String(err) },
+    );
+    if (!isOffline()) scheduleRetry();
   }
+}
 
-  unsubscribe = subscribe(schedulePush);
+/** Vide la file : fusion complète si le serveur n'a jamais été lu, sinon envoi. */
+function flush() {
+  if (!currentUser || isOffline()) return;
+  cancelRetry();
+  return remoteLoaded ? push() : loadAndMerge(currentUser);
+}
+
+function onVisible() {
+  if (document.visibilityState === "visible") flush();
 }
 
 /** À appeler à la déconnexion. */
 export async function stopSync() {
   if (!currentUser) return;
   if (timer) await push();
+  cancelRetry();
+  window.removeEventListener("online", flush);
+  document.removeEventListener("visibilitychange", onVisible);
   unsubscribe?.();
   unsubscribe = null;
+  remoteLoaded = false;
   currentUser = null;
   synced = emptySnapshot();
   switchStore(GUEST_KEY);
@@ -150,5 +219,5 @@ export async function stopSync() {
 
 /** Force un envoi immédiat (bouton « Synchroniser »). */
 export function syncNow() {
-  return push();
+  return flush() ?? Promise.resolve();
 }
