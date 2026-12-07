@@ -27,6 +27,15 @@ import {
   withoutOrphans,
 } from "../src/lib/progress.js";
 import {
+  Rating,
+  State,
+  fromLeitner,
+  legacyBox,
+  ratingFor,
+  review,
+  tierOf,
+} from "../src/lib/fsrs.js";
+import {
   activityGrid,
   intensity,
   lastDays,
@@ -493,6 +502,59 @@ check(
   const alone = GENERATORS_BY_KIND["fr-to-ko"].generate(word("이용하다"), dictVocab, makeRng(1), { allVocab: dictVocab });
   check("mot seul : nuances du groupe", synonymFeedback(alone, "이용하다")?.notes.length === 3);
 }
+
+/* ── 8a. FSRS : conversion et notation ── */
+const DAY_MS = 24 * 60 * 60 * 1000;
+const T0 = Date.parse("2026-12-01T10:00:00Z");
+check(
+  "note : faux → Again",
+  ratingFor(false, false) === Rating.Again && ratingFor(false, true) === Rating.Again,
+);
+check("note : reconnaissance juste → Hard", ratingFor(true, true) === Rating.Hard);
+check("note : saisie juste → Good", ratingFor(true, false) === Rating.Good);
+
+const conv = fromLeitner({ box: 3, seen: 4, correct: 3, wrong: 1, lastSeen: T0 });
+check(
+  "Leitner → FSRS : boîte 3 = stabilité 5, due + 3 j",
+  conv.stability === 5 &&
+    conv.state === State.Review &&
+    conv.due === T0 + 3 * DAY_MS &&
+    conv.difficulty === 4.5 &&
+    conv.reps === 4 &&
+    conv.lapses === 1 &&
+    conv.lastReview === T0 &&
+    !("box" in conv),
+  JSON.stringify(conv),
+);
+check(
+  "Leitner → FSRS : boîte 1 = en cours, boîte 5 = maîtrisé",
+  tierOf({ box: 1, seen: 1, correct: 0, wrong: 1, lastSeen: T0 }) === "learning" &&
+    tierOf({ box: 5, seen: 9, correct: 9, wrong: 0, lastSeen: T0 }) === "mastered",
+);
+check("palier : pas d'entrée = nouveau", tierOf(null) === "new");
+check(
+  "boîte équivalente : aller-retour",
+  [1, 2, 3, 4, 5].every((box) => legacyBox(fromLeitner({ box, seen: 1, correct: 1, wrong: 0, lastSeen: T0 })) === box),
+);
+
+const reviewAt = T0 + 3 * DAY_MS;
+const good = review(conv, Rating.Good, reviewAt);
+check(
+  "Good : due repoussée, stabilité en hausse",
+  good.due > reviewAt + DAY_MS && good.stability > conv.stability && good.reps === conv.reps + 1,
+  JSON.stringify(good),
+);
+check("Good : compteurs conservés", good.seen === 4 && good.correct === 3 && good.wrong === 1);
+const again = review(conv, Rating.Again, reviewAt);
+check(
+  "Again sur une carte en Review : lapses + 1, réapprentissage",
+  again.lapses === conv.lapses + 1 && again.state === State.Relearning && again.stability < conv.stability,
+  JSON.stringify(again),
+);
+const easyReview = review(conv, Rating.Easy, reviewAt);
+check("Easy : plus stable que Good", easyReview.stability > good.stability);
+const fresh = review(null, Rating.Good, T0);
+check("carte neuve : Good la fait entrer en apprentissage", fresh.reps === 1 && fresh.due > T0);
 
 /* ── 8. Progression : boîtes ── */
 check("juste : +1", nextBox(1, true) === 2);
