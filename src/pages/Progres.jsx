@@ -137,7 +137,7 @@ export default function Progres() {
             Encore {(level.span - level.into).toLocaleString("fr-FR")} XP avant le niveau {level.level + 1}
           </p>
           <p className="pg-xp-rule">
-            10 XP par bonne réponse · 2 XP par erreur · bonus de série ×
+            10 XP par bonne réponse · 1 XP par erreur · bonus de série ×
             {bonus.toLocaleString("fr-FR")} aujourd'hui
           </p>
         </div>

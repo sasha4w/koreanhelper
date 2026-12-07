@@ -614,17 +614,17 @@ recordAnswer("vocab:3", true);
 recordAnswer("vocab:4", false);
 const sessXp = recordSession({ count: 2, score: 1 });
 check(
-  "XP de session : 10 + 2, bonus du 1er jour de série ×1,1",
-  sessXp.base === 12 && sessXp.multiplier === 1.1 && sessXp.xp === 13,
+  "XP de session : 10 + 1, bonus du 1er jour de série ×1,1",
+  sessXp.base === 11 && sessXp.multiplier === 1.1 && sessXp.xp === 12,
   JSON.stringify(sessXp),
 );
 check(
   "XP rangée dans l'historique du jour",
-  getState().history.at(-1).xp === 13 && xpOf(getState()) === 13,
+  getState().history.at(-1).xp === 12 && xpOf(getState()) === 12,
 );
 check("XP de session remise à zéro", recordSession({ count: 0, score: 0 }).base === 0);
-recordAnswer("vocab:5", false, { noXp: true });
-check("« Je ne sais pas » : 0 XP", recordSession({ count: 1, score: 0 }).base === 0);
+recordAnswer("vocab:5", false);
+check("réponse fausse / « Je ne sais pas » : 1 XP", recordSession({ count: 1, score: 0 }).base === 1);
 replaceState({ items: { a: { box: 1, seen: 2, correct: 2, wrong: 0, lastSeen: 1 } } });
 check("ancien état : xpBase calculée une fois", getState().xpBase === 20);
 reset();
@@ -984,12 +984,12 @@ check("diff : premier envoi = tout", diffForServer(fromRows, emptySnapshot()).it
   abandonSession();
   const today = getState().history.at(-1);
   check(
-    "abandon : XP brute (12) créditée au jour, sans exercice compté",
-    today.xp === 12 && today.count === 0 && getState().streak.current === 0,
+    "abandon : XP brute (11) créditée au jour, sans exercice compté",
+    today.xp === 11 && today.count === 0 && getState().streak.current === 0,
     JSON.stringify(today),
   );
   abandonSession();
-  check("abandon : deuxième appel sans effet", getState().history.at(-1).xp === 12);
+  check("abandon : deuxième appel sans effet", getState().history.at(-1).xp === 11);
   check("abandon : XP de session remise à zéro", recordSession({ count: 0, score: 0 }).base === 0);
   reset();
 

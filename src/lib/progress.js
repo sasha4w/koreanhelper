@@ -20,7 +20,7 @@ const DAY = 24 * 60 * 60 * 1000;
 /** XP brute gagnée depuis la dernière fin de session (pas stockée). */
 let sessionXp = 0;
 export const XP_CORRECT = 10;
-export const XP_WRONG = 2;
+export const XP_WRONG = 1; // réponse fausse ou « Je ne sais pas »
 
 /**
  * Identifiant de cet appareil (jamais synchronisé). L'XP du jour est rangée
@@ -234,11 +234,10 @@ const dayKey = (ts = Date.now()) => new Date(ts).toISOString().slice(0, 10);
  *
  * @param {string} sourceKey ex. "vocab:123"
  * @param {boolean} ok
- * @param {{ easy?: boolean, noXp?: boolean }} [opts] easy : exercice de
- *   reconnaissance (QCM…) ; noXp : « Je ne sais pas » (aucune XP)
+ * @param {{ easy?: boolean }} [opts] easy : exercice de reconnaissance (QCM…)
  * @returns l'entrée d'avant la réponse (null si jamais vu), pour « C'était facile »
  */
-export function recordAnswer(sourceKey, ok, { easy = false, noXp = false } = {}) {
+export function recordAnswer(sourceKey, ok, { easy = false } = {}) {
   if (!sourceKey) return null;
   const state = read();
   const now = Date.now();
@@ -248,7 +247,7 @@ export function recordAnswer(sourceKey, ok, { easy = false, noXp = false } = {})
   const keepSchedule = ok && easy && prev && tierOf(prev) === "mastered";
   const scheduled = keepSchedule ? prev : review(prev, ratingFor(ok, easy), now);
 
-  if (!noXp) sessionXp += ok ? XP_CORRECT : XP_WRONG;
+  sessionXp += ok ? XP_CORRECT : XP_WRONG;
   write({
     ...state,
     items: {
