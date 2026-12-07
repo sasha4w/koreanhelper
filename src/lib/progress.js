@@ -140,7 +140,14 @@ export function mergeStates(a, b) {
   const items = { ...A.items };
   for (const [key, entry] of Object.entries(B.items || {})) {
     const mine = items[key];
-    if (!mine || (entry?.lastSeen || 0) > (mine.lastSeen || 0)) {
+    const newer = (entry?.lastSeen || 0) > (mine?.lastSeen || 0);
+    // Égalité : une entrée FSRS l'emporte sur une ancienne entrée Leitner
+    // (sinon la signature locale ne colle jamais au serveur et tout est renvoyé).
+    const upgrade =
+      (entry?.lastSeen || 0) === (mine?.lastSeen || 0) &&
+      mine?.stability == null &&
+      entry?.stability != null;
+    if (!mine || newer || upgrade) {
       items[key] = entry;
     }
   }

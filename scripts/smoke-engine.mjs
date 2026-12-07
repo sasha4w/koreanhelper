@@ -935,6 +935,22 @@ check(
 check("diff : XP du jour modifiée = jour renvoyé", diffForServer({ ...fromRows, history: [{ ...fromRows.history[0], xp: 99 }] }, snap).history.length === 1);
 check("diff : premier envoi = tout", diffForServer(fromRows, emptySnapshot()).items.length === 3);
 
+/* ── Fusion : ancienne entrée Leitner vs ligne serveur FSRS au même lastSeen ── */
+{
+  const T = Date.parse("2026-11-20T10:00:00Z");
+  const legacy = { box: 3, seen: 2, correct: 1, wrong: 1, lastSeen: T };
+  const remote = fromLeitner({ box: 3, seen: 2, correct: 1, wrong: 1, lastSeen: T });
+  const m1 = mergeStates({ items: { "vocab:1": legacy } }, { items: { "vocab:1": remote } });
+  const m2 = mergeStates({ items: { "vocab:1": remote } }, { items: { "vocab:1": legacy } });
+  check(
+    "fusion : lastSeen égal, l'entrée FSRS gagne sur Leitner (2 sens)",
+    m1.items["vocab:1"].stability != null && m2.items["vocab:1"].stability != null,
+  );
+  const snapFsrs = snapshotOf({ items: { "vocab:1": remote }, history: [], streak: {}, xpBase: 0 });
+  const dd = diffForServer({ ...m1, history: [], streak: {}, xpBase: 0 }, snapFsrs);
+  check("fusion : plus de re-push d'un item hérité inchangé", dd.items.length === 0);
+}
+
 /* ── Mots retirés de la base mais encore dans la progression locale ── */
 const stored = {
   "vocab:1": { box: 1, seen: 1, correct: 0, wrong: 1, lastSeen: 5 },
