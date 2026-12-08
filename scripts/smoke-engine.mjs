@@ -16,16 +16,39 @@ import {
   SYNONYM_GROUPS,
   SYNONYM_TEMPLATES,
 } from "../src/lib/exercises/synonyms.js";
+import {
+  listenQcm,
+  listenSentence,
+  listenWord,
+  soundKey,
+} from "../src/lib/exercises/listening.js";
+import { diffChars } from "../src/lib/exercises/diff.js";
 import { synonymExercise } from "../src/lib/exercises/sentences.js";
 import {
+  abandonSession,
+  getDueEntries,
+  getState,
+  legacyXp,
   mergeStates,
-  nextBox,
   recordAnswer,
+  recordSession,
+  replaceState,
   reset,
   selectionWeight,
-  getDueEntries,
+  streakMultiplier,
+  upgradeToEasy,
   withoutOrphans,
 } from "../src/lib/progress.js";
+import {
+  Rating,
+  State,
+  fromLeitner,
+  legacyBox,
+  ratingFor,
+  review,
+  tierOf,
+  toCard,
+} from "../src/lib/fsrs.js";
 import {
   activityGrid,
   intensity,
@@ -494,16 +517,124 @@ check(
   check("mot seul : nuances du groupe", synonymFeedback(alone, "이용하다")?.notes.length === 3);
 }
 
-/* ── 8. Progression : boîtes ── */
-check("juste : +1", nextBox(1, true) === 2);
-check("juste : plafond 5", nextBox(5, true) === 5);
-check("faux : −1 depuis boîte 3", nextBox(3, false) === 2);
-check("faux : −2 depuis boîte 5", nextBox(5, false) === 3);
-check("faux : −2 depuis boîte 4", nextBox(4, false) === 2);
-check("faux : plancher 1", nextBox(1, false) === 1);
-check("facile : monte jusqu'à 3", nextBox(2, true, { easy: true }) === 3);
-check("facile : bloqué à 3", nextBox(3, true, { easy: true }) === 3);
-check("facile : ne fait pas redescendre", nextBox(5, true, { easy: true }) === 5);
+/* ── 8a. FSRS : conversion et notation ── */
+const DAY_MS = 24 * 60 * 60 * 1000;
+const T0 = Date.parse("2026-12-01T10:00:00Z");
+check(
+  "note : faux → Again",
+  ratingFor(false, false) === Rating.Again && ratingFor(false, true) === Rating.Again,
+);
+check("note : reconnaissance juste → Hard", ratingFor(true, true) === Rating.Hard);
+check("note : saisie juste → Good", ratingFor(true, false) === Rating.Good);
+
+const conv = fromLeitner({ box: 3, seen: 4, correct: 3, wrong: 1, lastSeen: T0 });
+check(
+  "Leitner → FSRS : boîte 3 = stabilité 5, due + 3 j",
+  conv.stability === 5 &&
+    conv.state === State.Review &&
+    conv.due === T0 + 3 * DAY_MS &&
+    conv.difficulty === 4.5 &&
+    conv.reps === 4 &&
+    conv.lapses === 1 &&
+    conv.lastReview === T0 &&
+    !("box" in conv),
+  JSON.stringify(conv),
+);
+check(
+  "Leitner → FSRS : boîte 1 = en cours, boîte 5 = maîtrisé",
+  tierOf({ box: 1, seen: 1, correct: 0, wrong: 1, lastSeen: T0 }) === "learning" &&
+    tierOf({ box: 5, seen: 9, correct: 9, wrong: 0, lastSeen: T0 }) === "mastered",
+);
+check("palier : pas d'entrée = nouveau", tierOf(null) === "new");
+check(
+  "boîte équivalente : aller-retour",
+  [1, 2, 3, 4, 5].every((box) => legacyBox(fromLeitner({ box, seen: 1, correct: 1, wrong: 0, lastSeen: T0 })) === box),
+);
+
+const reviewAt = T0 + 3 * DAY_MS;
+const good = review(conv, Rating.Good, reviewAt);
+check(
+  "Good : due repoussée, stabilité en hausse",
+  good.due > reviewAt + DAY_MS && good.stability > conv.stability && good.reps === conv.reps + 1,
+  JSON.stringify(good),
+);
+check("Good : compteurs conservés", good.seen === 4 && good.correct === 3 && good.wrong === 1);
+const again = review(conv, Rating.Again, reviewAt);
+check(
+  "Again sur une carte en Review : lapses + 1, réapprentissage",
+  again.lapses === conv.lapses + 1 && again.state === State.Relearning && again.stability < conv.stability,
+  JSON.stringify(again),
+);
+const easyReview = review(conv, Rating.Easy, reviewAt);
+check("Easy : plus stable que Good", easyReview.stability > good.stability);
+const fresh = review(null, Rating.Good, T0);
+check("carte neuve : Good la fait entrer en apprentissage", fresh.reps === 1 && fresh.due > T0);
+
+/* ── 8. Progression : réponses enregistrées avec FSRS ── */
+reset();
+replaceState({
+  items: { "vocab:1": fromLeitner({ box: 5, seen: 9, correct: 9, wrong: 0, lastSeen: Date.now() - DAY_MS }) },
+});
+const beforeEasy = getState().items["vocab:1"];
+const returned = recordAnswer("vocab:1", true, { easy: true });
+const afterEasy = getState().items["vocab:1"];
+check(
+  "reconnaissance sur un élément maîtrisé : calendrier inchangé",
+  afterEasy.due === beforeEasy.due &&
+    afterEasy.stability === beforeEasy.stability &&
+    afterEasy.seen === beforeEasy.seen + 1 &&
+    afterEasy.correct === beforeEasy.correct + 1,
+);
+check("recordAnswer renvoie l'entrée précédente", JSON.stringify(returned) === JSON.stringify(beforeEasy));
+recordAnswer("vocab:1", false);
+const afterMiss = getState().items["vocab:1"];
+check(
+  "erreur sur un élément maîtrisé : lapses + 1, n'est plus maîtrisé",
+  afterMiss.lapses === beforeEasy.lapses + 1 && tierOf(afterMiss) !== "mastered" && afterMiss.wrong === 1,
+);
+check("entrée enregistrée sans boîte", !("box" in afterMiss));
+
+reset();
+const prevNew = recordAnswer("vocab:2", true, { easy: false });
+const afterGood = getState().items["vocab:2"];
+check("premier passage : entrée précédente nulle", prevNew === null);
+upgradeToEasy("vocab:2", prevNew);
+const upgraded = getState().items["vocab:2"];
+check(
+  "« C'était facile » : plus stable, compteurs inchangés",
+  upgraded.stability > afterGood.stability &&
+    upgraded.seen === 1 &&
+    upgraded.correct === 1 &&
+    upgraded.lastSeen === afterGood.lastSeen,
+  `${afterGood.stability} → ${upgraded.stability}`,
+);
+reset();
+
+/* ── 8b. XP ── */
+check(
+  "bonus de série : +10 %/jour, plafonné à +50 %",
+  streakMultiplier(0) === 1 && streakMultiplier(3) === 1.3 && streakMultiplier(9) === 1.5,
+);
+check("ancienne XP : 10/bonne réponse + 25/maîtrisé", legacyXp({ a: { correct: 3, box: 5 } }) === 55);
+reset();
+recordAnswer("vocab:3", true);
+recordAnswer("vocab:4", false);
+const sessXp = recordSession({ count: 2, score: 1 });
+check(
+  "XP de session : 10 + 1, bonus du 1er jour de série ×1,1",
+  sessXp.base === 11 && sessXp.multiplier === 1.1 && sessXp.xp === 12,
+  JSON.stringify(sessXp),
+);
+check(
+  "XP rangée dans l'historique du jour",
+  getState().history.at(-1).xp === 12 && xpOf(getState()) === 12,
+);
+check("XP de session remise à zéro", recordSession({ count: 0, score: 0 }).base === 0);
+recordAnswer("vocab:5", false);
+check("réponse fausse / « Je ne sais pas » : 1 XP", recordSession({ count: 1, score: 0 }).base === 1);
+replaceState({ items: { a: { box: 1, seen: 2, correct: 2, wrong: 0, lastSeen: 1 } } });
+check("ancien état : xpBase calculée une fois", getState().xpBase === 20);
+reset();
 
 /* ── 9. Appariement noté paire par paire ── */
 const matchExo = {
@@ -528,9 +659,23 @@ check(
 /* ── 10. Tirage pondéré : les mots maîtrisés se font rares ── */
 reset();
 const masteredIds = vocab.slice(0, 24).map((w) => w.id);
-for (const wid of masteredIds) {
-  for (let i = 0; i < 5; i++) recordAnswer(`vocab:${wid}`, true);
-}
+const masteredEntry = {
+  seen: 6,
+  correct: 6,
+  wrong: 0,
+  lastSeen: Date.now(),
+  due: Date.now() + 30 * DAY_MS,
+  stability: 40,
+  difficulty: 4,
+  reps: 6,
+  lapses: 0,
+  state: State.Review,
+  learningSteps: 0,
+  lastReview: Date.now(),
+};
+replaceState({
+  items: Object.fromEntries(masteredIds.map((id) => [`vocab:${id}`, masteredEntry])),
+});
 check(
   "mot maîtrisé : poids faible",
   selectionWeight(`vocab:${masteredIds[0]}`) < 0.1 &&
@@ -671,11 +816,67 @@ check("fusion : série la plus récente, record max", merged.streak.current === 
 check("fusion : historique par jour sans doublon", merged.history.length === 2 && merged.history[0].count === 10);
 check("fusion : idempotente", JSON.stringify(mergeStates(merged, devB)) === JSON.stringify(merged));
 check("fusion : état vide accepté", Object.keys(mergeStates(null, devA).items).length === 2);
+check(
+  "fusion : xpBase = max",
+  mergeStates({ xpBase: 30 }, { xpBase: 50 }).xpBase === 50,
+);
+const longHistory = Array.from({ length: 120 }, (_, i) => ({
+  day: new Date(Date.UTC(2026, 0, 1) + i * DAY_MS).toISOString().slice(0, 10),
+  count: 1,
+  score: 1,
+  xp: 10,
+}));
+check(
+  "fusion : historique plus coupé à 90 jours",
+  mergeStates({ history: longHistory }, null).history.length === 120,
+);
+const manyAnswers = { a: { box: 1, seen: 50, correct: 50, wrong: 0, lastSeen: 1 } };
+check(
+  "fusion : état serveur récent sans xpBase n'invente pas d'XP",
+  mergeStates(
+    { xpBase: 100, history: [{ day: "2026-12-01", count: 1, score: 1, xp: 50 }] },
+    { items: manyAnswers, history: [{ day: "2026-12-01", count: 1, score: 1, xp: 50 }] },
+  ).xpBase === 100,
+);
+const dayMerge = mergeStates(
+  { history: [{ day: "2026-12-01", count: 5, score: 4 }] },
+  { history: [{ day: "2026-12-01", count: 3, score: 3, xp: 40 }] },
+);
+check(
+  "fusion : jour sans xp mais plus d'exercices garde l'XP de l'autre",
+  dayMerge.history[0].count === 5 && dayMerge.history[0].xp === 40,
+  JSON.stringify(dayMerge.history),
+);
+const twoDevices = mergeStates(
+  { history: [{ day: "2026-12-01", count: 4, score: 4, xp: 30, xpBy: { a: 30 } }] },
+  { history: [{ day: "2026-12-01", count: 2, score: 1, xp: 20, xpBy: { b: 20 } }] },
+);
+check(
+  "fusion : deux appareils le même jour, XP additionnée",
+  twoDevices.history[0].xp === 50 && twoDevices.history[0].count === 4,
+  JSON.stringify(twoDevices.history),
+);
+check(
+  "fusion : deux appareils, refusionner ne double rien",
+  mergeStates(twoDevices, twoDevices).history[0].xp === 50 &&
+    mergeStates(twoDevices, { history: [{ day: "2026-12-01", count: 2, score: 1, xp: 25, xpBy: { b: 25 } }] })
+      .history[0].xp === 55,
+);
+check("fusion : jour sans xp, idempotente", JSON.stringify(mergeStates(dayMerge, dayMerge)) === JSON.stringify(dayMerge));
+check(
+  "fusion : entrées sans xp restent sans xp",
+  !("xp" in mergeStates({ history: [{ day: "2026-12-01", count: 2, score: 1 }] }, null).history[0]),
+);
 
 /* ── 14. Tableau de bord ── */
 check("niveau 1 à 0 XP", levelOf(0).level === 1 && levelOf(0).pct === 0);
 check("niveau 2 à 100 XP", levelOf(100).level === 2);
-check("XP : 10/bonne réponse + 25/maîtrisé", xpOf({ items: { a: { correct: 3, box: 5 } } }) === 55);
+check("XP : base figée + historique", xpOf({ xpBase: 40, history: [{ xp: 10 }, { xp: 5 }, {}] }) === 55);
+check("niveau 3 à 300 XP", levelOf(300).level === 3 && levelOf(299).level === 2);
+check(
+  "14 derniers jours : XP du jour",
+  lastDays([{ day: new Date().toISOString().slice(0, 10), count: 2, score: 1, xp: 13 }], 14).at(-1).xp === 13,
+);
 const grid = activityGrid([{ day: new Date().toISOString().slice(0, 10), count: 7, score: 5 }], 15);
 check("activité : 15 semaines", grid.cells.length === 105 && grid.max === 7);
 check("activité : aujourd'hui compté", grid.cells.some((c) => c.count === 7 && !c.future));
@@ -687,9 +888,25 @@ const rows = {
   items: [
     { item_key: "vocab:1", box: 3, seen: 4, correct: 3, wrong: 1, last_seen: "2026-11-20T10:00:00.123+00:00" },
     { item_key: "verbes:2", box: 1, seen: 1, correct: 0, wrong: 1, last_seen: null },
+    {
+      item_key: "vocab:5",
+      box: 4,
+      seen: 6,
+      correct: 5,
+      wrong: 1,
+      last_seen: "2026-11-25T08:00:00+00:00",
+      due: "2026-12-10T08:00:00+00:00",
+      stability: 14.2,
+      difficulty: 5.1,
+      reps: 6,
+      lapses: 1,
+      state: 2,
+      learning_steps: 0,
+      last_review: "2026-11-25T08:00:00+00:00",
+    },
   ],
-  stats: { streak_current: 3, streak_best: 7, last_day: "2026-11-20" },
-  history: [{ day: "2026-11-20", count: 12, score: 9 }],
+  stats: { streak_current: 3, streak_best: 7, last_day: "2026-11-20", xp_base: 420 },
+  history: [{ day: "2026-11-20", count: 12, score: 9, xp: 95 }],
 };
 const fromRows = rowsToState(rows);
 check(
@@ -697,6 +914,18 @@ check(
   fromRows.items["vocab:1"].lastSeen === Date.parse("2026-11-20T10:00:00.123Z"),
 );
 check("lignes → état : série", fromRows.streak.best === 7 && fromRows.streak.lastDay === "2026-11-20");
+check(
+  "lignes → état : ancienne ligne convertie depuis box",
+  fromRows.items["vocab:1"].stability === 5 &&
+    fromRows.items["vocab:1"].due === Date.parse("2026-11-20T10:00:00.123Z") + 3 * DAY_MS,
+);
+check(
+  "lignes → état : colonnes FSRS lues",
+  fromRows.items["vocab:5"].stability === 14.2 &&
+    fromRows.items["vocab:5"].due === Date.parse("2026-12-10T08:00:00Z") &&
+    fromRows.items["vocab:5"].lastReview === Date.parse("2026-11-25T08:00:00Z"),
+);
+check("lignes → état : XP", fromRows.xpBase === 420 && fromRows.history[0].xp === 95);
 const snap = snapshotOf(fromRows);
 const unchanged = diffForServer(fromRows, snap);
 check(
@@ -705,8 +934,12 @@ check(
 );
 const changed = {
   ...fromRows,
-  items: { ...fromRows.items, "vocab:1": { ...fromRows.items["vocab:1"], box: 4 }, "vocab:9": { box: 2, seen: 1, correct: 1, wrong: 0, lastSeen: 5 } },
-  history: [...fromRows.history, { day: "2026-11-21", count: 3, score: 3 }],
+  items: {
+    ...fromRows.items,
+    "vocab:1": { ...fromRows.items["vocab:1"], stability: 9 },
+    "vocab:9": fromLeitner({ box: 2, seen: 1, correct: 1, wrong: 0, lastSeen: 5 }),
+  },
+  history: [...fromRows.history, { day: "2026-11-21", count: 3, score: 3, xp: 33 }],
 };
 const d = diffForServer(changed, snap);
 check(
@@ -715,7 +948,81 @@ check(
     d.history.length === 1 &&
     d.stats === null,
 );
-check("diff : premier envoi = tout", diffForServer(fromRows, emptySnapshot()).items.length === 2);
+const sent = d.items.find((i) => i.key === "vocab:1");
+check(
+  "diff : champs FSRS et boîte équivalente envoyés",
+  sent.stability === 9 && sent.box === 4 && typeof sent.due === "number" && sent.learningSteps === 0,
+  JSON.stringify(sent),
+);
+check(
+  "diff : xpBase modifiée = stats envoyées",
+  diffForServer({ ...fromRows, xpBase: 500 }, snap).stats?.xpBase === 500,
+);
+{
+  const byRows = rowsToState({ history: [{ day: "2026-11-22", count: 1, score: 1, xp: 30, xp_by: { b: 20, a: 10 } }] });
+  check("lignes → état : XP par appareil", byRows.history[0].xpBy.a === 10);
+  const byLocal = { ...byRows, history: [{ ...byRows.history[0], xpBy: { a: 10, b: 20 } }] };
+  check("diff : ordre des appareils sans effet", diffForServer(byLocal, snapshotOf(byRows)).history.length === 0);
+}
+check("diff : XP du jour modifiée = jour renvoyé", diffForServer({ ...fromRows, history: [{ ...fromRows.history[0], xp: 99 }] }, snap).history.length === 1);
+check("diff : premier envoi = tout", diffForServer(fromRows, emptySnapshot()).items.length === 3);
+
+/* ── Fusion : ancienne entrée Leitner vs ligne serveur FSRS au même lastSeen ── */
+{
+  const T = Date.parse("2026-11-20T10:00:00Z");
+  const legacy = { box: 3, seen: 2, correct: 1, wrong: 1, lastSeen: T };
+  const remote = fromLeitner({ box: 3, seen: 2, correct: 1, wrong: 1, lastSeen: T });
+  const m1 = mergeStates({ items: { "vocab:1": legacy } }, { items: { "vocab:1": remote } });
+  const m2 = mergeStates({ items: { "vocab:1": remote } }, { items: { "vocab:1": legacy } });
+  check(
+    "fusion : lastSeen égal, l'entrée FSRS gagne sur Leitner (2 sens)",
+    m1.items["vocab:1"].stability != null && m2.items["vocab:1"].stability != null,
+  );
+  const snapFsrs = snapshotOf({ items: { "vocab:1": remote }, history: [], streak: {}, xpBase: 0 });
+  const dd = diffForServer({ ...m1, history: [], streak: {}, xpBase: 0 }, snapFsrs);
+  check("fusion : plus de re-push d'un item hérité inchangé", dd.items.length === 0);
+}
+
+/* ── XP d'une session abandonnée, entrée corrompue, carte Relearning ── */
+{
+  reset();
+  recordAnswer("vocab:3", true);
+  recordAnswer("vocab:4", false);
+  abandonSession();
+  const today = getState().history.at(-1);
+  check(
+    "abandon : XP brute (11) créditée au jour, sans exercice compté",
+    today.xp === 11 && today.count === 0 && getState().streak.current === 0,
+    JSON.stringify(today),
+  );
+  abandonSession();
+  check("abandon : deuxième appel sans effet", getState().history.at(-1).xp === 11);
+  check("abandon : XP de session remise à zéro", recordSession({ count: 0, score: 0 }).base === 0);
+  reset();
+
+  const now = Date.now();
+  const sain = fromLeitner({ box: 3, seen: 1, correct: 1, wrong: 0, lastSeen: now - DAY_MS }, now);
+  const card = toCard({ ...sain, due: NaN }, now);
+  check("entrée à échéance corrompue : carte planifiable", Number.isFinite(card.due.getTime()));
+
+  const relearn = {
+    ...sain,
+    stability: 40,
+    state: State.Relearning,
+    due: now - 1000,
+    lastReview: now - 2 * DAY_MS,
+    seen: 5,
+    correct: 4,
+    wrong: 1,
+  };
+  replaceState({ items: { "vocab:8": relearn } });
+  recordAnswer("vocab:8", true, { easy: true });
+  check(
+    "Relearning : reconnaissance juste replanifie la carte (pas figée)",
+    getState().items["vocab:8"].due !== relearn.due,
+  );
+  reset();
+}
 
 /* ── Mots retirés de la base mais encore dans la progression locale ── */
 const stored = {
@@ -734,6 +1041,54 @@ check(
   [undefined, []].every(
     (v) => dueKeys(withoutOrphans(stored, v)) === "grammaire:7,vocab:1,vocab:999",
   ),
+);
+
+/* ── Écoute et dictées ── */
+const heard = { id: 1, hangul: "학교", fr: "école", level: 1 };
+const heardQcm = listenQcm.generate(heard, [heard], makeRng(1), {});
+check(
+  "écoute : QCM à 4 écritures distinctes dont la bonne",
+  heardQcm && new Set(heardQcm.choices).size === 4 && heardQcm.choices.includes("학교"),
+);
+check(
+  "écoute : homophones reconnus (개/게, 같이/가치)",
+  soundKey("개") === soundKey("게") &&
+    soundKey("같이") === soundKey("가치") &&
+    soundKey("살") !== soundKey("쌀"),
+);
+const gae = { id: 2, hangul: "개", fr: "chien", level: 1 };
+const ge = { id: 3, hangul: "게", fr: "crabe", level: 1 };
+check(
+  "écoute : un vrai homophone n'est jamais un piège",
+  [1, 2, 3, 4, 5].every(
+    (seed) =>
+      !listenQcm
+        .generate(gae, [gae, ge], makeRng(seed), {})
+        ?.choices.includes("게"),
+  ),
+);
+check(
+  "écoute : dictée d'un mot accepte l'homophone connu",
+  checkAnswer(listenWord.generate(gae, [gae, ge], makeRng(1), {}), "게").ok,
+);
+const dictee = listenSentence.generate(
+  { id: 4, __table: "verbes", level: 1, examples: [{ fr: "J'y vais.", kor: "학교에 가요." }] },
+  [],
+  makeRng(1),
+);
+check(
+  "dictée : espaces et ponctuation finale ignorés",
+  checkAnswer(dictee, "  학교에   가요 ").ok && !checkAnswer(dictee, "학교에가요").ok,
+);
+check(
+  "dictée : différence caractère par caractère",
+  diffChars("학꾜에", "학교에")
+    .map((o) => `${o.type[0]}${o.char}`)
+    .join(" ") === "s학 e꾜 m교 s에",
+);
+check(
+  "dictée : progression sur la leçon source",
+  progressUpdates(dictee, true)[0].key === "verbes:4",
 );
 
 console.log(

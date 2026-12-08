@@ -2,7 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTables } from "../hooks/useTable";
 import { useAuth } from "../lib/auth/AuthProvider";
-import { getState, getStats, subscribe, withoutOrphans } from "../lib/progress";
+import {
+  getState,
+  getStats,
+  nextStreak,
+  streakMultiplier,
+  subscribe,
+  withoutOrphans,
+} from "../lib/progress";
 import {
   BADGE_MAX_LEVEL,
   TIERS,
@@ -15,6 +22,7 @@ import {
   lastDays,
   levelOf,
   masteryScore,
+  tierOf,
   weakest,
   xpOf,
 } from "../lib/dashboard";
@@ -35,6 +43,7 @@ import "./Progres.css";
 const TABLES = ["vocabulaire", "grammaire", "verbes"];
 const DAILY_GOAL = 15;
 const THEMES_VISIBLE = 8;
+const TIER_PAGE_SIZE = 20;
 
 const TIER_LABELS = {
   new: "Nouveau",
@@ -60,6 +69,8 @@ export default function Progres() {
   const { user } = useAuth();
   const [tick, setTick] = useState(0);
   const [allThemes, setAllThemes] = useState(false);
+  // Liste dépliée dans « Maîtrise » : { row, tier } ou null (une seule à la fois).
+  const [openTier, setOpenTier] = useState(null);
   useEffect(() => subscribe(() => setTick((t) => t + 1)), []);
 
   // `tick` force la relecture de l'état après chaque réponse / synchro.
@@ -88,6 +99,7 @@ export default function Progres() {
   }, [vocab, lessons]);
 
   const level = levelOf(xpOf(state));
+  const bonus = streakMultiplier(nextStreak(stats.streak).current);
   const vocabDist = distribution(vocabKeys, items);
   const lessonDist = distribution(lessonKeys, items);
   const vocabScore = masteryScore(vocabKeys, items);
@@ -103,6 +115,17 @@ export default function Progres() {
     .sort((a, b) => b.failRate - a.failRate)
     .slice(0, 6);
   const earned = badges(state, { vocabTotal: vocabKeys.length });
+  const masteryRow = (row, keys) => {
+    const tier = openTier?.row === row ? openTier.tier : null;
+    return {
+      tier,
+      onSelect: (t) => setOpenTier(t === tier ? null : { row, tier: t }),
+      list: tier && (
+        // `key` : changer de niveau repart de la page 1.
+        <TierList key={tier} tier={tier} keys={keys.filter((k) => tierOf(items[k]) === tier)} lookup={lookup} />
+      ),
+    };
+  };
   const todayCount = stats.today?.count || 0;
 
   if (loading) return <div className="loader">Chargement…</div>;
@@ -122,11 +145,15 @@ export default function Progres() {
           <p className="pg-xp">
             <Zap /> <strong>{level.xp.toLocaleString("fr-FR")}</strong> XP
           </p>
-          <div className="pg-xp-bar" aria-label={`${level.pct} % vers le niveau ${level.level + 1}`}>
+          <div className="pg-xp-bar" role="img" aria-label={`${level.pct} % vers le niveau ${level.level + 1}`}>
             <span style={{ "--w": `${level.pct}%` }} />
           </div>
           <p className="pg-xp-next">
             Encore {(level.span - level.into).toLocaleString("fr-FR")} XP avant le niveau {level.level + 1}
+          </p>
+          <p className="pg-xp-rule">
+            10 XP par bonne réponse · 1 XP par erreur · bonus de série ×
+            {bonus.toLocaleString("fr-FR")} aujourd'hui
           </p>
         </div>
         {!user && (
@@ -158,8 +185,8 @@ export default function Progres() {
         <h3>
           <BarChart /> Maîtrise
         </h3>
-        <MasteryRow title="Vocabulaire" score={vocabScore} dist={vocabDist} />
-        <MasteryRow title="Grammaire & terminaisons" score={lessonScore} dist={lessonDist} />
+        <MasteryRow title="Vocabulaire" score={vocabScore} dist={vocabDist} {...masteryRow("vocab", vocabKeys)} />
+        <MasteryRow title="Grammaire & terminaisons" score={lessonScore} dist={lessonDist} {...masteryRow("lessons", lessonKeys)} />
         <ul className="pg-legend">
           {TIERS.map((t) => (
             <li key={t}>
@@ -171,14 +198,24 @@ export default function Progres() {
           <summary>Comment ça marche ?</summary>
           <ul>
             <li>
-              <strong>Nouveau</strong> : jamais rencontré. <strong>En cours</strong> : niveaux 1–2, revient
-              souvent. <strong>Presque acquis</strong> : niveaux 3–4, revu de plus en plus rarement.{" "}
-              <strong>Maîtrisé</strong> : niveau 5, seulement un rappel de temps en temps.
+              <strong>Nouveau</strong> : jamais rencontré. <strong>En cours</strong> : vient d'être appris ou
+              raté, revient vite. <strong>Presque acquis</strong> : retenu quelques jours à quelques semaines.{" "}
+              <strong>Maîtrisé</strong> : retenu au moins 3 semaines, seulement un rappel de temps en temps.
             </li>
-            <li>Une bonne réponse fait monter d'un niveau ; une erreur fait descendre d'un niveau (de deux depuis le niveau 4).</li>
-            <li>QCM, associations et remises en ordre font monter jusqu'au niveau 3 seulement : au-delà, il faut écrire la réponse.</li>
-            <li>Délai avant de revoir un élément : immédiat, 1 jour, 3 jours, 7 jours puis 21 jours selon son niveau.</li>
+            <li>
+              Chaque réponse recalcule la date de la prochaine révision (algorithme FSRS) : une bonne réponse
+              allonge l'intervalle, une erreur fait revenir l'élément rapidement.
+            </li>
+            <li>
+              QCM, associations et remises en ordre comptent comme une réussite « difficile » : l'intervalle
+              grandit moins vite, et ils ne font plus bouger un élément maîtrisé.
+            </li>
+            <li>Après une réponse écrite juste, « C'était facile » allonge encore l'intervalle.</li>
             <li>Les éléments maîtrisés font au plus 10 % d'une session.</li>
+            <li>
+              XP : 10 par bonne réponse, 1 par erreur, rien avec indice. Bonus de série : +10 % par jour
+              d'affilée, jusqu'à +50 %. Passer au niveau suivant coûte 100 × le niveau actuel.
+            </li>
           </ul>
         </details>
       </section>
@@ -213,8 +250,10 @@ export default function Progres() {
           plus
         </div>
 
-        <h4>14 derniers jours</h4>
+        <h4>Exercices, 14 derniers jours</h4>
         <Bars days={days} />
+        <h4>XP gagnée, 14 derniers jours</h4>
+        <Bars days={days} metric="xp" />
       </section>
 
       {/* ── Révisions à venir ── */}
@@ -336,43 +375,104 @@ function Kpi(props) {
   );
 }
 
-function MasteryRow({ title, score, dist }) {
+function MasteryRow({ title, score, dist, tier, onSelect, list }) {
   return (
     <div className="pg-mastery">
       <div className="pg-mastery-head">
         <strong>{title}</strong>
         <span className="pg-mastery-score">{score} %</span>
       </div>
-      <div className="pg-stack" role="img" aria-label={TIERS.map((t) => `${TIER_LABELS[t]} ${dist[t]}`).join(", ")}>
+      {/* Segments : raccourci souris / tactile ; au clavier, les compteurs dessous. */}
+      <div className="pg-stack" aria-hidden="true">
         {TIERS.map((t) =>
-          dist[t] ? <span key={t} className={`tier-${t}`} style={{ flexGrow: dist[t] }} /> : null,
+          dist[t] ? (
+            <button
+              key={t}
+              type="button"
+              tabIndex={-1}
+              className={`tier-${t}`}
+              style={{ flexGrow: dist[t] }}
+              title={TIER_LABELS[t]}
+              onClick={() => onSelect(t)}
+            />
+          ) : null,
         )}
       </div>
       <div className="pg-mastery-counts">
         {TIERS.map((t) => (
-          <span key={t}>
+          <button
+            key={t}
+            type="button"
+            disabled={!dist[t]}
+            aria-expanded={tier === t}
+            aria-label={`${TIER_LABELS[t]} : ${dist[t]}`}
+            onClick={() => onSelect(t)}
+          >
             <span className={`pg-dot tier-${t}`} /> {dist[t]}
-          </span>
+          </button>
         ))}
       </div>
+      {list}
     </div>
   );
 }
 
-function Bars({ days }) {
-  const max = Math.max(1, ...days.map((d) => d.count));
+/** Éléments d'un niveau de maîtrise, paginés. */
+function TierList({ tier, keys, lookup }) {
+  const [page, setPage] = useState(0);
+  const pages = Math.max(1, Math.ceil(keys.length / TIER_PAGE_SIZE));
+  // La liste peut rétrécir (synchro) : on reste dans les bornes.
+  const current = Math.min(page, pages - 1);
   return (
-    <div className="pg-bars" role="img" aria-label="Exercices par jour, 14 derniers jours">
+    <div className="pg-tier">
+      <h4>
+        <span className={`pg-dot tier-${tier}`} /> {TIER_LABELS[tier]} ({keys.length})
+      </h4>
+      <ul className="pg-weak">
+        {keys.slice(current * TIER_PAGE_SIZE, (current + 1) * TIER_PAGE_SIZE).map((key) => {
+          const info = lookup.get(key);
+          return (
+            <li key={key}>
+              <span className="ko">{info.label}</span>
+              <span className="pg-weak-sub">{info.sub}</span>
+            </li>
+          );
+        })}
+      </ul>
+      {pages > 1 && (
+        <div className="pg-pager">
+          <button type="button" className="btn ghost" disabled={current === 0} onClick={() => setPage(current - 1)}>
+            Précédent
+          </button>
+          <span>
+            page {current + 1} / {pages}
+          </span>
+          <button type="button" className="btn ghost" disabled={current === pages - 1} onClick={() => setPage(current + 1)}>
+            Suivant
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Bars({ days, metric = "count" }) {
+  const value = (d) => (metric === "xp" ? d.xp : d.count);
+  const max = Math.max(1, ...days.map(value));
+  const label =
+    metric === "xp" ? "XP gagnée par jour, 14 derniers jours" : "Exercices par jour, 14 derniers jours";
+  const tip = (d) =>
+    metric === "xp"
+      ? `${fmtDay(d.day)} : ${d.xp} XP`
+      : `${fmtDay(d.day)} : ${d.count} exercices${d.count ? `, ${Math.round((d.score / d.count) * 100)} % justes` : ""}`;
+  return (
+    <div className="pg-bars" role="img" aria-label={label}>
       {days.map((d, i) => (
-        <div
-          key={d.day}
-          className="pg-bar"
-          data-tip={`${fmtDay(d.day)} : ${d.count} exercices${d.count ? `, ${Math.round((d.score / d.count) * 100)} % justes` : ""}`}
-        >
+        <div key={d.day} className="pg-bar" data-tip={tip(d)}>
           <span className="pg-bar-col">
             <span
-              className={d.count ? "" : "empty"}
-              style={{ "--h": `${(d.count / max) * 100}%`, "--d": `${i * 30}ms` }}
+              className={value(d) ? "" : "empty"}
+              style={{ "--h": `${(value(d) / max) * 100}%`, "--d": `${i * 30}ms` }}
             />
           </span>
           <span className="pg-bar-day">{new Date(`${d.day}T12:00:00Z`).getUTCDate()}</span>

@@ -1,5 +1,6 @@
 import { isCorrect, normalizeKo, primaryAnswer } from "../normalize";
 import { koreanAnswers } from "./generators";
+import { isGoodDictation } from "./diff";
 
 /** Types dont la réponse est un choix unique parmi des propositions. */
 export const CHOICE_KINDS = new Set([
@@ -9,6 +10,7 @@ export const CHOICE_KINDS = new Set([
   "db-qcm",
   "conjugate-qcm",
   "particle",
+  "listen-qcm",
 ]);
 
 /** Types dont la réponse est saisie dans des trous. */
@@ -19,8 +21,9 @@ export const BLANK_KINDS = new Set([
 ]);
 
 /**
- * Exercices de reconnaissance : la réponse est sous les yeux. Ils font
- * progresser un mot, mais pas au-delà de EASY_MAX_BOX (voir progress.js).
+ * Exercices de reconnaissance : la réponse est sous les yeux. Une bonne
+ * réponse compte comme « Hard » pour FSRS et ne bouge plus un élément déjà
+ * maîtrisé (voir recordAnswer dans progress.js).
  */
 export const EASY_KINDS = new Set([
   ...CHOICE_KINDS,
@@ -140,6 +143,11 @@ export function checkAnswer(exo, value) {
       if (CHOICE_KINDS.has(exo.kind)) {
         // Un choix se compare tel quel : c'est une sélection, pas une saisie.
         const ok = String(value) === String(exo.expected);
+        return { ok, detail: { given: value } };
+      }
+
+      if (exo.dictation) {
+        const ok = isGoodDictation(value, exo.expected);
         return { ok, detail: { given: value } };
       }
 

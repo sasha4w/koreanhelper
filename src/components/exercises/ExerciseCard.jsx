@@ -3,13 +3,71 @@ import { BLANK_KINDS, CHOICE_KINDS } from "../../lib/exercises/check";
 import { useAutoWidth } from "../../hooks/useAutoWidth";
 import { isKorean } from "../../lib/normalize";
 import HangulKeyboard from "./HangulKeyboard";
+import ListenPlayer from "./ListenPlayer";
+import {
+  diffChars,
+  isGoodDictation,
+  normalizeDictation,
+} from "../../lib/exercises/diff";
 import "./ExerciseCard.css";
 
 /**
  * Rend le corps d'un exercice selon son `kind`.
  * Le runner reste maître de l'état : ce composant ne fait qu'afficher et remonter.
  */
-export default function ExerciseCard({
+export default function ExerciseCard({ onAssist, ...props }) {
+  const { exo, value, submitted } = props;
+  if (!exo.audio) return <ExerciseBody {...props} />;
+
+  const wrong =
+    submitted && exo.dictation && !isGoodDictation(value, exo.expected);
+  return (
+    <>
+      <ListenPlayer
+        text={exo.audio}
+        submitted={submitted}
+        onAssist={onAssist}
+      />
+      <ExerciseBody {...props} />
+      {wrong && (
+        <DictationDiff given={value} expected={exo.answerLabel || exo.expected} />
+      )}
+      {submitted && (
+        <p className="dictation-translation">
+          <span className="ko">{exo.audio}</span>
+          {exo.translation && ` · ${exo.translation}`}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Réponse tapée et réponse attendue, écarts marqués caractère par caractère. */
+function DictationDiff({ given, expected }) {
+  const ops = diffChars(
+    normalizeDictation(given),
+    normalizeDictation(expected),
+  );
+  const line = (skip) =>
+    ops
+      .filter((op) => op.type !== skip)
+      .map((op, i) => (
+        <span key={i} className={op.type}>
+          {op.type !== "same" && op.char === " " ? "␣" : op.char}
+        </span>
+      ));
+
+  return (
+    <div className="dictation-result">
+      <span className="dictation-label">Ta réponse</span>
+      <p className="dictation-line ko">{given ? line("missing") : "—"}</p>
+      <span className="dictation-label">Attendu</span>
+      <p className="dictation-line ko">{line("extra")}</p>
+    </div>
+  );
+}
+
+function ExerciseBody({
   exo,
   value,
   onChange,
@@ -55,9 +113,11 @@ function InputBody({ exo, value, onChange, onSubmit, submitted }) {
 
   return (
     <>
-      <p className={`ex-question ${exo.questionLang === "ko" ? "ko" : ""}`}>
-        {exo.question}
-      </p>
+      {exo.question && (
+        <p className={`ex-question ${exo.questionLang === "ko" ? "ko" : ""}`}>
+          {exo.question}
+        </p>
+      )}
       <span
         ref={mirrorRef}
         className={`ex-input-mirror ${exo.lang === "ko" ? "ko" : ""}`}

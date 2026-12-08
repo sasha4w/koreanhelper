@@ -47,6 +47,17 @@ function savePrefs(prefs) {
   }
 }
 
+/** Choix enregistré, plus les types apparus depuis (cochés par défaut). */
+function initialKinds(prefs) {
+  if (!prefs.kinds) return new Set(SELECTABLE_KINDS);
+  const known =
+    prefs.known || SELECTABLE_KINDS.filter((k) => !k.startsWith("listen-"));
+  return new Set([
+    ...prefs.kinds,
+    ...SELECTABLE_KINDS.filter((k) => !known.includes(k)),
+  ]);
+}
+
 export default function Entrainement() {
   const { data, loading, error } = useTables(TABLES);
   const [params, setParams] = useSearchParams();
@@ -68,9 +79,7 @@ export default function Entrainement() {
 
   const [rawLevel, setLevel] = useState(params.get("level") || "all");
   const [theme, setTheme] = useState(params.get("theme") || "all");
-  const [kinds, setKinds] = useState(
-    () => new Set(prefs.kinds || SELECTABLE_KINDS),
-  );
+  const [kinds, setKinds] = useState(() => initialKinds(prefs));
   const [count, setCount] = useState(prefs.count || 15);
   const [session, setSession] = useState(null);
   const [autoStarted, setAutoStarted] = useState(false);
@@ -109,7 +118,7 @@ export default function Entrainement() {
       if (next.has(kind)) next.delete(kind);
       else next.add(kind);
       if (next.size === 0) return prev; // au moins un type actif
-      savePrefs({ ...loadPrefs(), kinds: [...next] });
+      savePrefs({ ...loadPrefs(), kinds: [...next], known: SELECTABLE_KINDS });
       return next;
     });
   };
@@ -125,7 +134,12 @@ export default function Entrainement() {
       count,
       ...overrides,
     });
-    savePrefs({ ...loadPrefs(), kinds: [...kinds], count });
+    savePrefs({
+      ...loadPrefs(),
+      kinds: [...kinds],
+      known: SELECTABLE_KINDS,
+      count,
+    });
     if (exercises.length) setSession(exercises);
   };
 

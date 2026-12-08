@@ -14,6 +14,7 @@ import {
 } from "./endings";
 import { sentenceBlanks, sentenceBuild } from "./sentences";
 import { synonymGroupsOf } from "./synonyms";
+import { listenQcm, listenSentence, listenWord } from "./listening";
 
 /**
  * Chaque générateur : { kind, source, generate(pivot, pool, rng, ctx) -> Exercise|null }
@@ -695,6 +696,9 @@ export const GENERATORS = [
   particle,
   sentenceBlanks,
   sentenceBuild,
+  listenQcm,
+  listenWord,
+  listenSentence,
 ];
 
 export const GENERATORS_BY_KIND = Object.fromEntries(
