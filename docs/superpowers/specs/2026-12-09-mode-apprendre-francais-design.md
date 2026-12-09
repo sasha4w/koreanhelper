@@ -17,7 +17,7 @@ existantes. Le mode coexiste avec le mode coréen sur le **même compte**.
 | Progression par mot | Séparée : clés `vocab_fr:<id>` (les clés `vocab:<id>` restent au mode coréen) |
 | XP, série, historique | Partagés entre les deux modes, sans changement de schéma |
 | Langue de l'interface | Indépendante du mode (FR / EN / 한국어) |
-| Exercices v1 | `ko-to-fr`, `fr-to-ko`, `matching`, `odd-one-out`, nouvelle dictée `listen-fr` |
+| Exercices v1 | `ko-to-fr` (QCM), nouvelle saisie `ko-to-fr-write`, `fr-to-ko`, `matching`, `odd-one-out`, nouvelle dictée `listen-fr` |
 | Grammaire, verbes, particules, phrases | Masqués en mode `fr` |
 | Correction du français | Hybride : parfait / juste / presque / faux (voir § Correction) |
 | Genre | Nouvelle colonne `vocabulaire.genre` (`m` / `f` / `null`) |
@@ -40,7 +40,7 @@ export const MODES = {
   },
   fr: {
     keyPrefix: "vocab_fr",
-    kinds: ["ko-to-fr", "fr-to-ko", "matching", "odd-one-out", "listen-fr"],
+    kinds: ["ko-to-fr", "ko-to-fr-write", "fr-to-ko", "matching", "odd-one-out", "listen-fr"],
     tts: "fr-FR",
     nav: ["/", "/vocabulaire", "/entrainement", "/progres", "/compte"],
   },
@@ -52,10 +52,11 @@ export function vocabKey(id, mode = "ko") { /* "vocab:12" | "vocab_fr:12" */ }
 - `LearnModeProvider` + `useLearnMode()` sur le modèle de `LangProvider`.
   Stockage `localStorage` clé `kh:learn`, défaut `ko`, valeur inconnue → `ko`.
   Réglage par appareil.
-- `vocabKey` est la **seule** fabrique de clés vocabulaire. Les occurrences
-  codées en dur de `` `vocab:${…}` `` sont remplacées dans : `generators.js`,
-  `listening.js`, `sentences.js`, `check.js`, `buildSession.js`, `dashboard.js`,
-  `mastery.js`, `progress.js`, `Home.jsx`, `Progres.jsx`, `Quiz.jsx`.
+- `vocabKey` fabrique les clés vocabulaire hors générateurs (`check.js`,
+  `buildSession.js`, `dashboard.js`, `mastery.js`, `progress.js`, `Home.jsx`,
+  `Progres.jsx`, `Quiz.jsx`). *(Révisé au plan)* Les générateurs gardent leurs
+  clés `vocab:` ; `buildSession` (et `Quiz`) réétiquettent chaque exercice en
+  `vocab_fr:` via `withModeKeys(exo, mode)`, qui pose aussi `exo.mode = "fr"`.
 - Les filtres `startsWith("vocab:")` (`dashboard.js`, `Progres.jsx`) passent par
   le préfixe du mode courant.
 - `progress.js` (nettoyage des clés de mots disparus, ~l. 404) doit traiter
@@ -89,8 +90,9 @@ Retourne `{ verdict, detail }`, `verdict ∈ "perfect" | "ok" | "almost" | "wron
 1. Sépare l'article tapé (`le`, `la`, `un`, `une`, `l'`, `les`) du reste.
 2. Compare le reste aux variantes `acceptedVariants(expected)` **avec accents**
    (casse et ponctuation ignorées). Égalité → au moins `ok`.
-3. Sinon compare sans accents. Égalité → `almost`, `detail.accents` = positions
-   à corriger. Sinon → `wrong`.
+3. Sinon compare sans accents. Égalité → `almost`, `detail.accents = true`.
+   Sinon → `wrong`. `detail` = `{ accents, article, match, typed }` ; l'affichage
+   calcule le surlignage avec `diffChars(typed, match)`.
 4. Article, si le mot est correct :
 
 | Article tapé | Genre | Verdict |
@@ -106,22 +108,26 @@ Une faute de frappe hors accents (« ecolle ») reste `wrong`.
 ### Branchement
 
 - `isCorrect` et `normalizeFr` **ne changent pas** : le mode coréen est inchangé.
-- `checkExercise` utilise `gradeFr` uniquement si `exo.lang === "fr"` et mode `fr`.
-- `ratingFor(ok, easy)` devient `ratingFor({ ok, easy, verdict })` :
+- `checkAnswer` utilise `gradeFr` uniquement pour les types propres au mode `fr`
+  (`ko-to-fr-write`, `listen-fr`).
+- `ratingFor(ok, easy)` devient `ratingFor(ok, easy, verdict)` :
   `perfect → Easy`, `ok → Good`, `almost → Hard`, `wrong → Again`.
   Sans `verdict`, comportement actuel (non-régression).
 - Série et XP : `almost` compte comme une bonne réponse.
 
 ### Exercices en mode `fr`
 
-- `ko-to-fr` : saisie du français, corrigée par `gradeFr`. Exercice principal.
+- `ko-to-fr` : QCM existant (correction inchangée). *(Révisé au plan : ce type
+  était supposé être une saisie.)*
+- `ko-to-fr-write` (nouveau) : hangul affiché, saisie du français corrigée par
+  `gradeFr`. Exercice principal. Absent du mode coréen.
 - `fr-to-ko`, `matching`, `odd-one-out` : compréhension, inchangés, correction
   coréenne actuelle.
 - `listen-fr` (nouveau, `src/lib/exercises/listeningFr.js`) : lecture `fr-FR` de
   la traduction principale (avec article si genre connu), saisie corrigée par
   `gradeFr`. Aucune logique hangul. Réutilise `diff.js` pour l'affichage.
 
-### Retour visuel — `ExerciseCard`
+### Retour visuel — `ExerciseRunner`
 
 - `almost` : « Presque ! » avec lettres accentuées / article corrigés surlignés.
 - `perfect` : badge « Bon genre ✓ ».
@@ -163,8 +169,9 @@ Constat : 86 clés i18n ; `Compte`, `Cours`, `Entrainement`, `Exo`, `Progres`,
 ### Cas limites
 
 - Cache PWA sans `genre` : `undefined` traité comme `null` → `ok`, pas de bonus.
-- Pas de voix `fr` sur l'appareil : `speak` ne fait rien, `listen-fr` retiré de
-  la session.
+- Pas de voix `fr` sur l'appareil : `listen-fr` réutilise le repli de
+  `ListenPlayer` (message d'installation, texte affiché, réponse non comptée).
+  *(Révisé au plan : pas de retrait de la session.)*
 - Mode inconnu en `localStorage` : `ko`.
 - Clés `vocab:` existantes : sens inchangé, progression coréenne intacte.
 
@@ -182,8 +189,13 @@ Constat : 86 clés i18n ; `Compte`, `Cours`, `Entrainement`, `Exo`, `Progres`,
 
 Un lot à la fois, testé avant le suivant :
 
-1. Profil `learnMode` + `vocabKey` (aucun changement visible en `ko`).
-2. `gradeFr` + `ratingFor` à verdict + retour « Presque ».
-3. Migration `genre` (liste relue avant application).
+1. Profil `learnMode` + `vocabKey`, réglage « Langue apprise » dans `Compte`,
+   nav filtrée et redirection des routes coréennes *(avancés au lot 1 par le plan :
+   sans eux le mode `fr` n'est pas testable)*. Aucun changement visible en `ko`.
+2. `gradeFr` + `ratingFor` à verdict + `ko-to-fr-write` + retour « Presque ».
+3. Migration `genre` (liste relue avant application) + affichage `Vocabulaire`
+   en français.
 4. `speak(text, lang)` + `listen-fr`.
-5. Interface coréenne : extraction i18n, `ko.js`, réglages `Compte`, nav filtrée.
+5. Interface coréenne : extraction i18n, `ko.js` (plan séparé).
+
+Plan des lots 1 à 4 : `docs/superpowers/plans/2026-12-09-mode-apprendre-francais.md`.
