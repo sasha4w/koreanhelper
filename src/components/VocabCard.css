@@ -102,6 +102,7 @@
 }
 
 .vocab-hangul-sub {
+  font-size: var(--fs-sm);
   color: var(--text-muted);
   line-height: 1.35;
   overflow-wrap: anywhere;
