@@ -11,7 +11,8 @@
     "generate-pwa-assets": "pwa-assets-generator",
     "check:engine": "esbuild scripts/smoke-engine.mjs --bundle --platform=node --format=esm --outfile=node_modules/.tmp-smoke.mjs --log-level=error && node node_modules/.tmp-smoke.mjs",
     "check:conjugate": "esbuild scripts/smoke-conjugate.mjs --bundle --platform=node --format=esm --outfile=node_modules/.tmp-smoke-conj.mjs --log-level=error && node node_modules/.tmp-smoke-conj.mjs",
-    "check:hangul": "esbuild scripts/smoke-hangul.mjs --bundle --platform=node --format=esm --outfile=node_modules/.tmp-smoke-hangul.mjs --log-level=error && node node_modules/.tmp-smoke-hangul.mjs"
+    "check:hangul": "esbuild scripts/smoke-hangul.mjs --bundle --platform=node --format=esm --outfile=node_modules/.tmp-smoke-hangul.mjs --log-level=error && node node_modules/.tmp-smoke-hangul.mjs",
+    "check:grade-fr": "esbuild scripts/smoke-grade-fr.mjs --bundle --platform=node --format=esm --outfile=node_modules/.tmp-smoke-grade-fr.mjs --log-level=error && node node_modules/.tmp-smoke-grade-fr.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.101.1",

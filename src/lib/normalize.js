@@ -103,3 +103,85 @@ export function primaryAnswer(expected) {
   const variants = acceptedVariants(expected);
   return variants[0] || String(expected ?? "");
 }
+
+/* ───────────── Correction française (mode « apprendre le français ») ───────────── */
+
+/** Article tapé → genre qu'il indique ; les autres articles ne disent rien. */
+const GENDERED_ARTICLES = { le: "m", un: "m", la: "f", une: "f" };
+
+/** Minuscules, apostrophes droites, espaces réduits ; accents conservés. */
+function prepFr(text) {
+  return String(text ?? "")
+    .replace(/[’‘`]/g, "'")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+    .normalize("NFC");
+}
+
+/** Sépare l'article initial (« la », « l' »…) du mot. */
+function splitArticle(text) {
+  const spaced = text.match(/^(le|la|les|un|une|des) (.+)$/);
+  if (spaced) return { article: spaced[1], rest: spaced[2] };
+  const elided = text.match(/^l' ?(.+)$/);
+  if (elided) return { article: "l'", rest: elided[1] };
+  return { article: null, rest: text };
+}
+
+/** Ponctuation retirée ; accents retirés seulement si demandé. */
+function bareFr(text, keepAccents) {
+  const base = keepAccents ? text : text.normalize("NFD").replace(COMBINING, "");
+  return base
+    .replace(/[.,;:!?"'()[\]“”]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Correction d'une saisie française : douce sur l'article, exigeante sur
+ * l'orthographe. Accent oublié ou article du mauvais genre → « almost ».
+ *
+ * @param {string} given saisie de l'apprenant
+ * @param {string} expected traduction attendue (variantes "/", ",", parenthèses)
+ * @param {"m"|"f"|null} [genre] genre du nom, inconnu si absent
+ * @returns {{ verdict: "perfect"|"ok"|"almost"|"wrong", detail: object }}
+ */
+export function gradeFr(given, expected, genre = null) {
+  const wrong = { verdict: "wrong", detail: {} };
+  if (given == null || expected == null) return wrong;
+
+  const typed = splitArticle(prepFr(given));
+  if (!bareFr(typed.rest, true)) return wrong;
+
+  const variants = acceptedVariants(expected)
+    .map((v) => splitArticle(prepFr(v)).rest)
+    .filter(Boolean);
+
+  const same = (keepAccents) => (v) =>
+    bareFr(v, keepAccents) === bareFr(typed.rest, keepAccents);
+  let match = variants.find(same(true));
+  const accents = !match;
+  if (!match) match = variants.find(same(false));
+  if (!match) return wrong;
+
+  const known = genre === "m" || genre === "f";
+  const typedGenre = GENDERED_ARTICLES[typed.article] ?? null;
+  const article = known && typedGenre !== null && typedGenre !== genre;
+  const detail = { accents, article, match, typed: typed.rest };
+
+  if (accents || article) return { verdict: "almost", detail };
+  if (known && typedGenre === genre) return { verdict: "perfect", detail };
+  return { verdict: "ok", detail };
+}
+
+/** Voyelle ou h initial : l'article s'élide (« l'école », « l'homme »). */
+const ELIDES = /^[aeiouyhàâäéèêëîïôöùûü]/i;
+
+/** Mot précédé de son article défini, si le genre est connu. */
+export function withArticle(word, genre) {
+  const text = String(word ?? "").trim();
+  if (!text || (genre !== "m" && genre !== "f")) return text;
+  if (/^(le|la|les|un|une) |^l'/i.test(text)) return text;
+  if (ELIDES.test(text)) return `l'${text}`;
+  return `${genre === "f" ? "la" : "le"} ${text}`;
+}
