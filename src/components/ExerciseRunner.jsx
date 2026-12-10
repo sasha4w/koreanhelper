@@ -449,7 +449,9 @@ function SynonymNotes({ level, word, reason, better, notes }) {
 
 /** « Presque » : la forme attendue, lettres et article corrigés surlignés. */
 function AlmostNotes({ exo, given, detail }) {
-  const target = detail.article ? withArticle(detail.match, exo.genre) : detail.match;
+  const target = detail.article
+    ? withArticle(detail.match, detail.elision ? exo.genre || "m" : exo.genre)
+    : detail.match;
   const typed = detail.article ? String(given ?? "").trim().toLowerCase().replace(/[’‘`]/g, "'") : detail.typed;
   const ops = diffChars(typed, target).filter((op) => op.type !== "extra");
   const genre = exo.genre === "f" ? "féminin (la, une)" : "masculin (le, un)";
@@ -458,7 +460,9 @@ function AlmostNotes({ exo, given, detail }) {
       <p>
         <strong>Presque !</strong>{" "}
         {detail.accents && "Attention aux accents. "}
-        {detail.article && `Ce mot est ${genre}.`}
+        {detail.elision
+          ? "Devant une voyelle ou un h muet, l'article devient l'."
+          : detail.article && `Ce mot est ${genre}.`}
       </p>
       <p className="run-almost-diff">
         {ops.map((op, i) => (

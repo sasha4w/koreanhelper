@@ -59,6 +59,14 @@ check("null → wrong", gradeFr(null, "maison", "f").verdict === "wrong");
 check("withArticle f", withArticle("maison", "f") === "la maison");
 check("withArticle m", withArticle("livre", "m") === "le livre");
 check("withArticle élision", withArticle("école", "f") === "l'école");
+check("withArticle élision œ", withArticle("œuf", "m") === "l'œuf");
+check("la école → presque (article)", (() => {
+  const r = gradeFr("la école", "école", "f");
+  return r.verdict === "almost" && r.detail.article === true && r.detail.elision === true;
+})());
+check("le hôpital → presque", gradeFr("le hôpital", "hôpital", "m").verdict === "almost");
+check("une école → parfait", gradeFr("une école", "école", "f").verdict === "perfect");
+check("le haricot reste parfait", gradeFr("le haricot", "haricot", "m").verdict === "perfect");
 check("withArticle h", withArticle("homme", "m") === "l'homme");
 check("withArticle genre inconnu", withArticle("manger", null) === "manger");
 check("withArticle déjà là", withArticle("la mère", "f") === "la mère");

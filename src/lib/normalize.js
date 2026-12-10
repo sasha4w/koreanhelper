@@ -166,8 +166,12 @@ export function gradeFr(given, expected, genre = null) {
 
   const known = genre === "m" || genre === "f";
   const typedGenre = GENDERED_ARTICLES[typed.article] ?? null;
-  const article = known && typedGenre !== null && typedGenre !== genre;
-  const detail = { accents, article, match, typed: typed.rest };
+  // « la école » : le/la devant un mot qui s'élide est une faute d'article.
+  const elides = ELIDES.test(match) && !H_ASPIRE.test(match);
+  const badElision = elides && (typed.article === "le" || typed.article === "la");
+  const article =
+    badElision || (known && typedGenre !== null && typedGenre !== genre);
+  const detail = { accents, article, elision: badElision, match, typed: typed.rest };
 
   if (accents || article) return { verdict: "almost", detail };
   if (known && typedGenre === genre) return { verdict: "perfect", detail };
@@ -175,7 +179,7 @@ export function gradeFr(given, expected, genre = null) {
 }
 
 /** Voyelle ou h initial : l'article s'élide (« l'école », « l'homme »). */
-const ELIDES = /^[aeiouhàâäéèêëîïôöùûü]/i;
+const ELIDES = /^[aeiouhàâäéèêëîïôöùûüœæ]/i;
 /** h aspiré : pas d'élision (« le haricot », « la honte »). */
 const H_ASPIRE = /^(hache|haie|haine|hall|halte|hamac|hamburger|hameau|hamster|hanche|handicap|hangar|hareng|haricot|harpe|hasard|hausse|haut|hauteur|hérisson|héros|hêtre|hibou|hockey|homard|honte|hors|hotte|houx|huit|hurler|hutte)s?\b/i;
 

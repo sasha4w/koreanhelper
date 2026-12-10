@@ -1312,6 +1312,12 @@ check("listen-fr : mauvaise réponse → faux", checkAnswer(listenFr, "la maison
     null,
   );
   check("listen-fr : sans genre → mot nu", noGenre?.audio === "aller");
+  const paren = GENERATORS_BY_KIND["listen-fr"]?.generate(
+    { id: 10, level: 1, hangul: "카페", fr: "café (lieu)", genre: "m", theme: "lieux" },
+    [],
+    null,
+  );
+  check("listen-fr : parenthèses non lues", paren?.audio === "le café" && paren?.expected === "café (lieu)");
   const frSession = buildSession({
     vocab: vocab,
     count: 60,
