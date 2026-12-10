@@ -16,6 +16,8 @@ import {
   upgradeToEasy,
 } from "../lib/progress";
 import { DEFAULT_KIND_ICON, KIND_ICONS, KIND_LABELS } from "../lib/constants";
+import { withArticle } from "../lib/normalize";
+import { diffChars } from "../lib/exercises/diff";
 import { burstConfetti, animateCounter } from "../lib/animations";
 import {
   Bulb,
@@ -291,12 +293,15 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
     submitted && !ok && exo.kind !== "grammar-qcm" && !exo.dictation;
   const alsoAccepted = submitted && ok ? otherWords(exo, value) : [];
   const synonym = submitted ? synonymFeedback(exo, value) : null;
+  const verdict = submitted ? detail?.verdict : undefined;
+  const almost = verdict === "almost";
+  const tone = !submitted ? "" : almost ? "almost" : ok ? "correct" : "wrong";
 
   return (
     <>
-      <div className={`run-card ${submitted ? (ok ? "correct" : "wrong") : ""}`}>
+      <div className={`run-card ${tone}`}>
         {submitted && (
-          <span className={`run-feedback-badge ${ok ? "correct" : "wrong"}`}>
+          <span className={`run-feedback-badge ${tone}`}>
             {ok ? <CheckCircle /> : <X />}
           </span>
         )}
@@ -348,6 +353,13 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
         {showBottomAnswer && (
           <p className="run-answer">
             Réponse : <strong>{displayAnswer(exo)}</strong>
+          </p>
+        )}
+
+        {almost && <AlmostNotes exo={exo} given={value} detail={detail} />}
+        {verdict === "perfect" && (
+          <p className="run-answer run-genre-ok">
+            <CheckCircle /> Bon genre ✓
           </p>
         )}
 
@@ -431,6 +443,30 @@ function SynonymNotes({ level, word, reason, better, notes }) {
           ))}
         </ul>
       </div>
+    </div>
+  );
+}
+
+/** « Presque » : la forme attendue, lettres et article corrigés surlignés. */
+function AlmostNotes({ exo, given, detail }) {
+  const target = detail.article ? withArticle(detail.match, exo.genre) : detail.match;
+  const typed = detail.article ? String(given ?? "").trim().toLowerCase() : detail.typed;
+  const ops = diffChars(typed, target).filter((op) => op.type !== "extra");
+  const genre = exo.genre === "f" ? "féminin (la, une)" : "masculin (le, un)";
+  return (
+    <div className="run-almost">
+      <p>
+        <strong>Presque !</strong>{" "}
+        {detail.accents && "Attention aux accents. "}
+        {detail.article && `Ce mot est ${genre}.`}
+      </p>
+      <p className="run-almost-diff">
+        {ops.map((op, i) => (
+          <span key={i} className={op.type === "missing" ? "fix" : undefined}>
+            {op.char}
+          </span>
+        ))}
+      </p>
     </div>
   );
 }
