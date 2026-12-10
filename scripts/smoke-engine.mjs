@@ -23,6 +23,17 @@ import {
   soundKey,
 } from "../src/lib/exercises/listening.js";
 import { diffChars } from "../src/lib/exercises/diff.js";
+import {
+  FR_ONLY_KINDS,
+  MODES,
+  isVocabKey,
+  itemsForMode,
+  normalizeMode,
+  toModeKey,
+  vocabKey,
+  vocabPrefix,
+  withModeKeys,
+} from "../src/lib/learnMode.js";
 import { synonymExercise } from "../src/lib/exercises/sentences.js";
 import {
   abandonSession,
@@ -1089,6 +1100,51 @@ check(
 check(
   "dictée : progression sur la leçon source",
   progressUpdates(dictee, true)[0].key === "verbes:4",
+);
+
+/* ───────────── Mode apprendre le français : profil ───────────── */
+check("mode : valeur inconnue → ko", normalizeMode("xx") === "ko");
+check("mode : null → ko", normalizeMode(null) === "ko");
+check("mode : fr reconnu", normalizeMode("fr") === "fr");
+check("vocabKey ko", vocabKey(12) === "vocab:12");
+check("vocabKey fr", vocabKey(12, "fr") === "vocab_fr:12");
+check("vocabPrefix fr", vocabPrefix("fr") === "vocab_fr:");
+check("isVocabKey vocab_fr", isVocabKey("vocab_fr:3") && isVocabKey("vocab:3"));
+check("isVocabKey leçon", !isVocabKey("grammaire:3"));
+check("toModeKey fr", toModeKey("vocab:7", "fr") === "vocab_fr:7");
+check("toModeKey leçon intacte", toModeKey("grammaire:7", "fr") === "grammaire:7");
+check("toModeKey ko intact", toModeKey("vocab:7", "ko") === "vocab:7");
+check(
+  "withModeKeys réécrit sourceKey et sourceKeys",
+  (() => {
+    const exo = withModeKeys(
+      { id: "x", sourceKey: "vocab:1", sourceKeys: ["vocab:1", "vocab:2"] },
+      "fr",
+    );
+    return (
+      exo.mode === "fr" &&
+      exo.sourceKey === "vocab_fr:1" &&
+      exo.sourceKeys.join() === "vocab_fr:1,vocab_fr:2"
+    );
+  })(),
+);
+check("withModeKeys ko : même objet", (() => {
+  const exo = { sourceKey: "vocab:1" };
+  return withModeKeys(exo, "ko") === exo;
+})());
+check("withModeKeys null", withModeKeys(null, "fr") === null);
+check(
+  "itemsForMode sépare les deux progressions",
+  (() => {
+    const items = { "vocab:1": {}, "vocab_fr:1": {}, "grammaire:2": {} };
+    const fr = Object.keys(itemsForMode(items, "fr")).join();
+    const ko = Object.keys(itemsForMode(items, "ko")).join();
+    return fr === "vocab_fr:1" && ko === "vocab:1,grammaire:2";
+  })(),
+);
+check(
+  "profil fr : types exclusifs inclus",
+  FR_ONLY_KINDS.every((k) => MODES.fr.kinds.includes(k)),
 );
 
 console.log(
