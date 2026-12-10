@@ -6,7 +6,7 @@ import "./ListenPlayer.css";
 const SLOW_RATE = 0.55;
 
 /**
- * Boutons d'écoute d'un exercice. Sans voix coréenne, le texte est affiché et
+ * Boutons d'écoute d'un exercice. Sans voix pour la langue, le texte est affiché et
  * `onAssist` est appelé : la réponse ne comptera pas dans la progression.
  */
 export default function ListenPlayer({ text, lang = "ko", submitted, onAssist }) {
