@@ -8,6 +8,7 @@ import Quiz from "./pages/Quiz";
 import Exo from "./pages/Exo";
 import Progres from "./pages/Progres";
 import Compte from "./pages/Compte";
+import { useLearnMode } from "./lib/LearnModeProvider";
 
 function NotFound() {
   return (
@@ -20,24 +21,30 @@ function NotFound() {
   );
 }
 
+/** Pages de cours coréens : hors du mode français, retour à l'accueil. */
+function KoOnly({ children }) {
+  const { mode } = useLearnMode();
+  return mode === "fr" ? <Navigate to="/" replace /> : children;
+}
+
 export default function App() {
   return (
     <Layout>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/vocabulaire" element={<Vocabulaire />} />
-        <Route path="/cours" element={<Cours />} />
+        <Route path="/cours" element={<KoOnly><Cours /></KoOnly>} />
         <Route
           path="/grammaire"
-          element={<Navigate to="/cours?type=grammaire" replace />}
+          element={<KoOnly><Navigate to="/cours?type=grammaire" replace /></KoOnly>}
         />
         <Route
           path="/verbes"
-          element={<Navigate to="/cours?type=verbes" replace />}
+          element={<KoOnly><Navigate to="/cours?type=verbes" replace /></KoOnly>}
         />
         <Route path="/entrainement" element={<Entrainement />} />
         <Route path="/quiz" element={<Quiz />} />
-        <Route path="/exo" element={<Exo />} />
+        <Route path="/exo" element={<KoOnly><Exo /></KoOnly>} />
         <Route path="/progres" element={<Progres />} />
         <Route path="/compte" element={<Compte />} />
         <Route path="*" element={<NotFound />} />

@@ -179,3 +179,21 @@
     opacity: 0.35;
   }
 }
+
+.account-learn {
+  margin-top: var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: var(--sp-3);
+}
+
+.account-learn legend {
+  padding: 0 var(--sp-1);
+  font-weight: 600;
+}
+
+.account-learn-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-2);
+}

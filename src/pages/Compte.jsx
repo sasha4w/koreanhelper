@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth/AuthProvider";
 import {
   getSyncStatus,
   subscribeSyncStatus,
   syncNow,
 } from "../lib/progressSync";
+import { useLearnMode } from "../lib/LearnModeProvider";
 import { BarChart, Cloud, Eye, EyeOff, LogOut, User } from "../components/Icon";
 import "./Compte.css";
 
@@ -28,11 +29,50 @@ function PasswordInput(props) {
   );
 }
 
+/** Langue apprise sur cet appareil : coréen ou français. */
+function LearnModeSwitch() {
+  const { mode, setMode } = useLearnMode();
+  const navigate = useNavigate();
+  const choose = (next) => {
+    if (next === mode) return;
+    setMode(next);
+    navigate("/");
+  };
+  return (
+    <fieldset className="account-learn">
+      <legend>Langue apprise · 배우는 언어</legend>
+      <div className="account-learn-options">
+        <button
+          type="button"
+          className={`btn ${mode === "ko" ? "primary" : "secondary"}`}
+          aria-pressed={mode === "ko"}
+          onClick={() => choose("ko")}
+        >
+          한국어 (coréen)
+        </button>
+        <button
+          type="button"
+          className={`btn ${mode === "fr" ? "primary" : "secondary"}`}
+          aria-pressed={mode === "fr"}
+          onClick={() => choose("fr")}
+        >
+          Français (프랑스어)
+        </button>
+      </div>
+    </fieldset>
+  );
+}
+
 export default function Compte() {
   const { user, loading, recovering } = useAuth();
   if (loading) return <div className="loader">Chargement…</div>;
   if (user && recovering) return <NewPasswordForm />;
-  return user ? <Account user={user} /> : <AuthForm />;
+  return (
+    <>
+      {user ? <Account user={user} /> : <AuthForm />}
+      <LearnModeSwitch />
+    </>
+  );
 }
 
 /* ───────────────── Nouveau mot de passe (lien de réinitialisation) ───────────────── */

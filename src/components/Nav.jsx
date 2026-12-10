@@ -1,5 +1,7 @@
 import { NavLink, useLocation } from "react-router-dom";
 import { Home as HomeIcon, Book, Puzzle, Target, BarChart } from "./Icon";
+import { useLearnMode } from "../lib/LearnModeProvider";
+import { MODES } from "../lib/learnMode";
 import "./Nav.css";
 
 const TABS = [
@@ -38,10 +40,13 @@ const TABS = [
 
 export default function Nav() {
   const { pathname } = useLocation();
+  const { mode } = useLearnMode();
+  const allowed = MODES[mode].nav;
+  const tabs = allowed ? TABS.filter((tab) => allowed.includes(tab.to)) : TABS;
 
   return (
     <nav className="nav" aria-label="Navigation principale">
-      {TABS.map((tab) => {
+      {tabs.map((tab) => {
         // Déstructuré ici plutôt que dans la signature de la callback :
         // un paramètre destructuré utilisé seulement comme balise JSX
         // (<Icon />) échappe à l'analyse d'usage d'ESLint dans ce projet.
