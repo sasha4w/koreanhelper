@@ -137,7 +137,7 @@ export function checkAnswer(exo, value) {
       if (FR_ONLY_KINDS.includes(exo.kind)) {
         // Saisie française : verdict nuancé (accents, genre), "almost" compte juste.
         const { verdict, detail } = gradeFr(value, exo.expected, exo.genre);
-        return { ok: verdict !== "wrong", detail: { given: value, verdict, ...detail } };
+        return { ok: verdict !== "wrong", detail: { ...detail, given: value, verdict } };
       }
       if (BLANK_KINDS.has(exo.kind)) {
         const results = {};

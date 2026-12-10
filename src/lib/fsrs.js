@@ -121,13 +121,6 @@ export function review(entry, rating, now = Date.now()) {
   return { ...base, ...fromCard(card) };
 }
 
-/**
- * Note FSRS déduite du résultat :
- *  - faux → Again
- *  - juste en reconnaissance (QCM, appariement…) → Hard
- *  - juste en saisie → Good (Easy via le bouton « C'était facile »)
- *  - verdict de la correction française (perfect/ok/almost/wrong) : prioritaire
- */
 /** Verdict de la correction française → note FSRS. */
 const VERDICT_RATINGS = {
   perfect: Rating.Easy,
@@ -136,6 +129,13 @@ const VERDICT_RATINGS = {
   wrong: Rating.Again,
 };
 
+/**
+ * Note FSRS déduite du résultat :
+ *  - faux → Again
+ *  - juste en reconnaissance (QCM, appariement…) → Hard
+ *  - juste en saisie → Good (Easy via le bouton « C'était facile »)
+ *  - verdict de la correction française (perfect/ok/almost/wrong) : prioritaire
+ */
 // Un verdict (correction française) prime ; sans verdict, règle historique.
 export function ratingFor(ok, easy, verdict) {
   if (verdict && VERDICT_RATINGS[verdict] !== undefined) return VERDICT_RATINGS[verdict];
