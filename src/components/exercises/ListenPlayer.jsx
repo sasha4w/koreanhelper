@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { speakKorean, stopSpeaking, watchKoreanVoice } from "../../lib/speech";
+import { speak, stopSpeaking, watchVoice } from "../../lib/speech";
 import { Play, Speaker } from "../Icon";
 import "./ListenPlayer.css";
 
@@ -9,7 +9,7 @@ const SLOW_RATE = 0.55;
  * Boutons d'écoute d'un exercice. Sans voix coréenne, le texte est affiché et
  * `onAssist` est appelé : la réponse ne comptera pas dans la progression.
  */
-export default function ListenPlayer({ text, submitted, onAssist }) {
+export default function ListenPlayer({ text, lang = "ko", submitted, onAssist }) {
   const [voice, setVoice] = useState("loading");
   const assistRef = useRef(onAssist);
 
@@ -17,27 +17,33 @@ export default function ListenPlayer({ text, submitted, onAssist }) {
     assistRef.current = onAssist;
   });
 
-  useEffect(() => watchKoreanVoice(setVoice), []);
+  useEffect(() => watchVoice(lang, setVoice), [lang]);
 
   useEffect(() => {
-    if (voice === "ok") speakKorean(text);
+    if (voice === "ok") speak(text, lang);
     if (voice === "missing") assistRef.current?.();
     return stopSpeaking;
-  }, [voice, text]);
+  }, [voice, text, lang]);
 
   if (voice === "missing") {
+    const fr = lang === "fr";
     return (
       <div className="listen-missing" role="alert">
-        <strong>Aucune voix coréenne sur cet appareil.</strong>
+        <strong>
+          {fr
+            ? "Aucune voix française sur cet appareil. · 이 기기에 프랑스어 음성이 없습니다."
+            : "Aucune voix coréenne sur cet appareil."}
+        </strong>
         <p>
           Windows : Paramètres → Heure et langue → Voix → Ajouter des voix →
-          coréen. Android : Paramètres → Synthèse vocale → installer le coréen.
-          iPhone : Réglages → Accessibilité → Contenu énoncé → Voix. Puis
-          redémarre le navigateur.
+          {fr ? " français" : " coréen"}. Android : Paramètres → Synthèse vocale →
+          installer le {fr ? "français" : "coréen"}. iPhone : Réglages →
+          Accessibilité → Contenu énoncé → Voix. Puis redémarre le navigateur.
         </p>
         {!submitted && (
           <p>
-            Texte à lire (non compté) : <span className="ko">{text}</span>
+            Texte à lire (non compté) :{" "}
+            <span className={fr ? undefined : "ko"}>{text}</span>
           </p>
         )}
       </div>
@@ -49,7 +55,7 @@ export default function ListenPlayer({ text, submitted, onAssist }) {
       <button
         type="button"
         className="listen-btn main"
-        onClick={() => speakKorean(text)}
+        onClick={() => speak(text, lang)}
         disabled={voice !== "ok"}
       >
         <Speaker /> Réécouter
@@ -57,7 +63,7 @@ export default function ListenPlayer({ text, submitted, onAssist }) {
       <button
         type="button"
         className="listen-btn"
-        onClick={() => speakKorean(text, { rate: SLOW_RATE })}
+        onClick={() => speak(text, lang, { rate: SLOW_RATE })}
         disabled={voice !== "ok"}
       >
         <Play /> Plus lent

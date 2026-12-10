@@ -25,6 +25,7 @@ export default function ExerciseCard({ onAssist, ...props }) {
     <>
       <ListenPlayer
         text={exo.audio}
+        lang={exo.audioLang || "ko"}
         submitted={submitted}
         onAssist={onAssist}
       />
@@ -34,7 +35,9 @@ export default function ExerciseCard({ onAssist, ...props }) {
       )}
       {submitted && (
         <p className="dictation-translation">
-          <span className="ko">{exo.audio}</span>
+          <span className={exo.audioLang === "fr" ? undefined : "ko"}>
+            {exo.audio}
+          </span>
           {exo.translation && ` · ${exo.translation}`}
         </p>
       )}
