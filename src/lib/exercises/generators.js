@@ -15,6 +15,7 @@ import {
 import { sentenceBlanks, sentenceBuild } from "./sentences";
 import { synonymGroupsOf } from "./synonyms";
 import { listenQcm, listenSentence, listenWord } from "./listening";
+import { listenFr } from "./listeningFr";
 
 /**
  * Chaque générateur : { kind, source, generate(pivot, pool, rng, ctx) -> Exercise|null }
@@ -723,6 +724,7 @@ export const GENERATORS = [
   listenQcm,
   listenWord,
   listenSentence,
+  listenFr,
 ];
 
 export const GENERATORS_BY_KIND = Object.fromEntries(

@@ -50,6 +50,7 @@ export const KIND_LABELS = {
   "listen-qcm": "Écoute : QCM",
   "listen-word": "Dictée d'un mot",
   "listen-sentence": "Dictée d'une phrase",
+  "listen-fr": "Dictée en français",
 };
 
 /** Composant icône par type d'exercice (utiliser <KIND_ICONS[kind] />). */
@@ -72,6 +73,7 @@ export const KIND_ICONS = {
   "listen-qcm": Speaker,
   "listen-word": Speaker,
   "listen-sentence": Speaker,
+  "listen-fr": Speaker,
 };
 
 export const DEFAULT_KIND_ICON = Pencil;

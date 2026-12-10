@@ -1289,6 +1289,20 @@ check(
   );
 }
 
+/* ───────────── Mode apprendre le français : dictée ───────────── */
+const listenFr = GENERATORS_BY_KIND["listen-fr"]?.generate(
+  { id: 8, level: 1, hangul: "학교", fr: "école / établissement", genre: "f", theme: "école" },
+  [],
+  null,
+);
+check("listen-fr : générateur présent", Boolean(listenFr));
+check("listen-fr : lit le français avec article", listenFr?.audio === "l'école");
+check("listen-fr : audio fr", listenFr?.audioLang === "fr" && listenFr?.lang === "fr");
+check("listen-fr : traduction coréenne", listenFr?.translation === "학교");
+check("listen-fr : pas de dictée hangul", !listenFr?.dictation);
+check("listen-fr : sans accent → presque", checkAnswer(listenFr, "l'ecole").detail.verdict === "almost");
+check("listen-fr : absent du mode ko", !ALL_KINDS.includes("listen-fr"));
+
 console.log(
   failures === 0
     ? "\n✅ Toutes les vérifications passent."
