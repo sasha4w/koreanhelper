@@ -34,6 +34,7 @@ export function typeStyle(type) {
 export const KIND_LABELS = {
   "fr-to-ko": "Écrire en coréen",
   "ko-to-fr": "Comprendre le coréen",
+  "ko-to-fr-write": "Écrire en français",
   matching: "Associer les paires",
   "odd-one-out": "Trouver l'intrus",
   "grammar-qcm": "Reconnaître la règle",
@@ -55,6 +56,7 @@ export const KIND_LABELS = {
 export const KIND_ICONS = {
   "fr-to-ko": Keyboard,
   "ko-to-fr": Search,
+  "ko-to-fr-write": Keyboard,
   matching: LinkIcon,
   "odd-one-out": Eye,
   "grammar-qcm": Puzzle,

@@ -110,8 +110,11 @@ function Session({
       const upgradable = [];
       if (trackProgress && !assisted) {
         for (const u of progressUpdates(exo, ok, detail)) {
-          const prev = recordAnswer(u.key, u.ok, { easy: u.easy });
-          if (ok && u.ok && !u.easy) upgradable.push({ key: u.key, prev });
+          const prev = recordAnswer(u.key, u.ok, { easy: u.easy, verdict: u.verdict });
+          // « C'était facile » : seulement pour une réponse juste sans nuance
+          // (perfect est déjà noté Easy, almost ne doit pas remonter).
+          if (ok && u.ok && !u.easy && (!u.verdict || u.verdict === "ok"))
+            upgradable.push({ key: u.key, prev });
         }
       }
       return upgradable;

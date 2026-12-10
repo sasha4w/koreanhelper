@@ -1240,6 +1240,55 @@ check(
   })(),
 );
 
+/* ───────────── Mode apprendre le français : verdicts ───────────── */
+check("ratingFor perfect → Easy", ratingFor(true, false, "perfect") === Rating.Easy);
+check("ratingFor ok → Good", ratingFor(true, false, "ok") === Rating.Good);
+check("ratingFor almost → Hard", ratingFor(true, false, "almost") === Rating.Hard);
+check("ratingFor wrong → Again", ratingFor(false, false, "wrong") === Rating.Again);
+check("ratingFor sans verdict inchangé", ratingFor(true, true) === Rating.Hard);
+check("ratingFor sans verdict, raté", ratingFor(false, false) === Rating.Again);
+
+const writeExo = GENERATORS_BY_KIND["ko-to-fr-write"]?.generate(
+  { id: 5, level: 1, hangul: "집", fr: "maison", genre: "f", theme: "maison" },
+  [],
+  null,
+);
+check("ko-to-fr-write : forme", writeExo?.lang === "fr" && writeExo?.question === "집");
+check("ko-to-fr-write : genre transmis", writeExo?.genre === "f");
+const almostRes = checkAnswer(writeExo, "le maison");
+check("checkAnswer fr : almost compte juste", almostRes.ok && almostRes.detail.verdict === "almost");
+const perfectRes = checkAnswer(writeExo, "la maison");
+check("checkAnswer fr : perfect", perfectRes.detail.verdict === "perfect");
+check("checkAnswer fr : faute → faux", !checkAnswer(writeExo, "maisom").ok);
+check(
+  "progressUpdates transmet le verdict",
+  progressUpdates(writeExo, true, almostRes.detail)[0].verdict === "almost",
+);
+check(
+  "progressUpdates sans verdict : forme inchangée",
+  !("verdict" in progressUpdates({ sourceKey: "vocab:1", kind: "fr-to-ko" }, true, {})[0]),
+);
+check("displayAnswer avec article", displayAnswer(writeExo) === "la maison");
+check(
+  "ko-to-fr-write absent du mode ko",
+  !ALL_KINDS.includes("ko-to-fr-write"),
+);
+{
+  const frSession = buildSession({
+    vocab: vocab,
+    count: 60,
+    useProgress: false,
+    seed: 3,
+    mode: "fr",
+    kinds: ["ko-to-fr-write"],
+  });
+  check("ko-to-fr-write : session fr non vide", frSession.length > 0);
+  check(
+    "ko-to-fr-write présent en session fr",
+    frSession.every((e) => e.kind === "ko-to-fr-write" && e.sourceKey.startsWith("vocab_fr:")),
+  );
+}
+
 console.log(
   failures === 0
     ? "\n✅ Toutes les vérifications passent."

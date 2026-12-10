@@ -235,10 +235,11 @@ const dayKey = (ts = Date.now()) => new Date(ts).toISOString().slice(0, 10);
  *
  * @param {string} sourceKey ex. "vocab:123"
  * @param {boolean} ok
- * @param {{ easy?: boolean }} [opts] easy : exercice de reconnaissance (QCM…)
+ * @param {{ easy?: boolean, verdict?: string }} [opts] easy : exercice de reconnaissance (QCM…) ;
+ *   verdict : verdict de gradeFr, prioritaire sur easy pour la note FSRS
  * @returns l'entrée d'avant la réponse (null si jamais vu), pour « C'était facile »
  */
-export function recordAnswer(sourceKey, ok, { easy = false } = {}) {
+export function recordAnswer(sourceKey, ok, { easy = false, verdict } = {}) {
   if (!sourceKey) return null;
   const state = read();
   const now = Date.now();
@@ -246,7 +247,9 @@ export function recordAnswer(sourceKey, ok, { easy = false } = {}) {
   const prev = normalizeEntry(raw, now);
 
   const keepSchedule = ok && easy && prev && tierOf(prev) === "mastered";
-  const scheduled = keepSchedule ? prev : review(prev, ratingFor(ok, easy), now);
+  const scheduled = keepSchedule
+    ? prev
+    : review(prev, ratingFor(ok, easy, verdict), now);
 
   sessionXp += ok ? XP_CORRECT : XP_WRONG;
   write({

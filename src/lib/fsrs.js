@@ -126,8 +126,19 @@ export function review(entry, rating, now = Date.now()) {
  *  - faux → Again
  *  - juste en reconnaissance (QCM, appariement…) → Hard
  *  - juste en saisie → Good (Easy via le bouton « C'était facile »)
+ *  - verdict de la correction française (perfect/ok/almost/wrong) : prioritaire
  */
-export function ratingFor(ok, easy) {
+/** Verdict de la correction française → note FSRS. */
+const VERDICT_RATINGS = {
+  perfect: Rating.Easy,
+  ok: Rating.Good,
+  almost: Rating.Hard,
+  wrong: Rating.Again,
+};
+
+// Un verdict (correction française) prime ; sans verdict, règle historique.
+export function ratingFor(ok, easy, verdict) {
+  if (verdict && VERDICT_RATINGS[verdict] !== undefined) return VERDICT_RATINGS[verdict];
   if (!ok) return Rating.Again;
   return easy ? Rating.Hard : Rating.Good;
 }

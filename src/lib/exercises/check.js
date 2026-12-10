@@ -1,7 +1,7 @@
-import { isCorrect, normalizeKo, primaryAnswer } from "../normalize";
+import { gradeFr, isCorrect, normalizeKo, primaryAnswer, withArticle } from "../normalize";
 import { koreanAnswers } from "./generators";
 import { isGoodDictation } from "./diff";
-import { vocabKey } from "../learnMode";
+import { FR_ONLY_KINDS, vocabKey } from "../learnMode";
 
 /** Types dont la réponse est un choix unique parmi des propositions. */
 export const CHOICE_KINDS = new Set([
@@ -71,7 +71,12 @@ export function progressUpdates(exo, ok, detail = {}) {
     detail.synonymLevel === "no"
       ? [exo.sourceKey]
       : exo.sourceKeys || [exo.sourceKey];
-  return keys.filter(Boolean).map((key) => ({ key, ok, easy }));
+  return keys.filter(Boolean).map((key) => ({
+    key,
+    ok,
+    easy,
+    ...(detail.verdict && { verdict: detail.verdict }),
+  }));
 }
 
 /** Valeur initiale de la réponse, selon le type d'exercice. */
@@ -129,6 +134,11 @@ export function checkAnswer(exo, value) {
     }
 
     default: {
+      if (FR_ONLY_KINDS.includes(exo.kind)) {
+        // Saisie française : verdict nuancé (accents, genre), "almost" compte juste.
+        const { verdict, detail } = gradeFr(value, exo.expected, exo.genre);
+        return { ok: verdict !== "wrong", detail: { given: value, verdict, ...detail } };
+      }
       if (BLANK_KINDS.has(exo.kind)) {
         const results = {};
         let ok = true;
@@ -203,6 +213,6 @@ export function displayAnswer(exo) {
       .map((b) => b.answer)
       .join(" · ");
   }
-  if (exo.lang === "fr") return primaryAnswer(exo.expected);
+  if (exo.lang === "fr") return withArticle(primaryAnswer(exo.expected), exo.genre);
   return exo.answerLabel || exo.expected;
 }

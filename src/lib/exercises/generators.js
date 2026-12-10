@@ -181,6 +181,29 @@ const koToFr = {
   },
 };
 
+/* ───────────────── 2 bis. 한글 → FR (saisie, mode français) ───────────────── */
+
+const koToFrWrite = {
+  kind: "ko-to-fr-write",
+  source: "vocab",
+  generate(w) {
+    if (!hasWord(w)) return null;
+    return {
+      id: uid("ko-to-fr-write", w.id),
+      kind: "ko-to-fr-write",
+      level: String(w.level),
+      prompt: "Écris ce mot en français",
+      question: w.hangul,
+      questionLang: "ko",
+      expected: w.fr,
+      genre: w.genre ?? null,
+      lang: "fr",
+      tag: w.theme || undefined,
+      sourceKey: `vocab:${w.id}`,
+    };
+  },
+};
+
 /* ───────────────── 3. Appariement ───────────────── */
 
 const MATCH_SIZE = 5;
@@ -686,6 +709,7 @@ const particle = {
 export const GENERATORS = [
   frToKo,
   koToFr,
+  koToFrWrite,
   matching,
   oddOneOut,
   grammarQcm,
