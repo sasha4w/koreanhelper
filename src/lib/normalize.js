@@ -175,13 +175,15 @@ export function gradeFr(given, expected, genre = null) {
 }
 
 /** Voyelle ou h initial : l'article s'élide (« l'école », « l'homme »). */
-const ELIDES = /^[aeiouyhàâäéèêëîïôöùûü]/i;
+const ELIDES = /^[aeiouhàâäéèêëîïôöùûü]/i;
+/** h aspiré : pas d'élision (« le haricot », « la honte »). */
+const H_ASPIRE = /^(hache|haie|haine|hall|halte|hamac|hamburger|hameau|hamster|hanche|handicap|hangar|hareng|haricot|harpe|hasard|hausse|haut|hauteur|hérisson|héros|hêtre|hibou|hockey|homard|honte|hors|hotte|houx|huit|hurler|hutte)s?\b/i;
 
 /** Mot précédé de son article défini, si le genre est connu. */
 export function withArticle(word, genre) {
   const text = String(word ?? "").trim();
   if (!text || (genre !== "m" && genre !== "f")) return text;
-  if (/^(le|la|les|un|une) |^l'/i.test(text)) return text;
-  if (ELIDES.test(text)) return `l'${text}`;
+  if (/^(le|la|les|des|un|une) |^l['’]/i.test(text)) return text;
+  if (ELIDES.test(text) && !H_ASPIRE.test(text)) return `l'${text}`;
   return `${genre === "f" ? "la" : "le"} ${text}`;
 }

@@ -62,6 +62,11 @@ check("withArticle élision", withArticle("école", "f") === "l'école");
 check("withArticle h", withArticle("homme", "m") === "l'homme");
 check("withArticle genre inconnu", withArticle("manger", null) === "manger");
 check("withArticle déjà là", withArticle("la mère", "f") === "la mère");
+check("withArticle h aspiré", withArticle("haricot", "m") === "le haricot");
+check("withArticle h aspiré f", withArticle("honte", "f") === "la honte");
+check("withArticle y sans élision", withArticle("yaourt", "m") === "le yaourt");
+check("withArticle des déjà là", withArticle("des ciseaux", "m") === "des ciseaux");
+check("withArticle l’ courbe déjà là", withArticle("l’eau", "f") === "l’eau");
 
 console.log(
   failures === 0
