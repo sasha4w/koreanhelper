@@ -121,7 +121,7 @@
 }
 
 .run-feedback-badge.almost {
-  background: var(--amber);
+  background: var(--amber-strong);
   color: #fff;
 }
 
@@ -130,13 +130,17 @@
   gap: var(--sp-1);
 }
 
+.run-almost p {
+  margin: 0;
+}
+
 .run-almost-diff {
   font-size: 1.25rem;
   letter-spacing: 0.02em;
 }
 
 .run-almost-diff .fix {
-  color: var(--amber);
+  color: var(--amber-strong);
   font-weight: 700;
   text-decoration: underline;
 }

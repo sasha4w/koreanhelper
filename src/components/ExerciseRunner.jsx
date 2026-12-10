@@ -359,7 +359,7 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
         {almost && <AlmostNotes exo={exo} given={value} detail={detail} />}
         {verdict === "perfect" && (
           <p className="run-answer run-genre-ok">
-            <CheckCircle /> Bon genre ✓
+            <CheckCircle /> Bon genre
           </p>
         )}
 
@@ -450,7 +450,7 @@ function SynonymNotes({ level, word, reason, better, notes }) {
 /** « Presque » : la forme attendue, lettres et article corrigés surlignés. */
 function AlmostNotes({ exo, given, detail }) {
   const target = detail.article ? withArticle(detail.match, exo.genre) : detail.match;
-  const typed = detail.article ? String(given ?? "").trim().toLowerCase() : detail.typed;
+  const typed = detail.article ? String(given ?? "").trim().toLowerCase().replace(/[’‘`]/g, "'") : detail.typed;
   const ops = diffChars(typed, target).filter((op) => op.type !== "extra");
   const genre = exo.genre === "f" ? "féminin (la, une)" : "masculin (le, un)";
   return (
