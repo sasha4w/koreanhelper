@@ -11,7 +11,8 @@ export const listenFr = {
     if (!w?.hangul?.trim() || !w?.fr?.trim()) return null;
     const genre = w.genre ?? null;
     // La précision entre parenthèses (« café (lieu) ») n'est pas lue.
-    const word = primaryAnswer(w.fr).replace(/\s*\([^)]*\)/g, "").trim();
+    const primary = primaryAnswer(w.fr);
+    const word = primary.replace(/\s*\([^)]*\)/g, "").trim() || primary;
     const spoken = withArticle(word, genre);
     return {
       id: `listen-fr:${w.id}`,
