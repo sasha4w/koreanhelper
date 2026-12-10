@@ -92,6 +92,21 @@
   overflow-wrap: anywhere;
 }
 
+/* Mode fr : le français passe en vedette, le coréen en sous-titre. */
+.vocab-fr-headline {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--violet);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.vocab-hangul-sub {
+  color: var(--text-muted);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
 .vocab-word-card .tag {
   margin: 0;
   align-self: flex-start;

@@ -3,6 +3,7 @@ import { getWordMasteryTier } from "../lib/mastery";
 import { getState } from "../lib/progress";
 import { useLang } from "../lib/i18n/LangProvider";
 import { useLearnMode } from "../lib/LearnModeProvider";
+import { withArticle } from "../lib/normalize";
 import SpeakButton from "./SpeakButton";
 import "./VocabCard.css";
 
@@ -23,6 +24,9 @@ export default function VocabCard({ words }) {
         const style = typeStyle(word.type);
         const tier = getWordMasteryTier(word.id, state, mode);
         const translation = lang === "en" && word.en ? word.en : word.fr;
+        const learningFr = mode === "fr";
+        const headline = learningFr ? withArticle(word.fr, word.genre) : word.hangul;
+        const subline = learningFr ? word.hangul : translation;
         return (
           <div
             key={word.id}
@@ -30,10 +34,14 @@ export default function VocabCard({ words }) {
             title={MASTERY_LABELS[lang][tier]}
           >
             <span className="vocab-hangul-row">
-              <span className="vocab-hangul">{word.hangul}</span>
-              <SpeakButton text={word.hangul} />
+              <span className={learningFr ? "vocab-fr-headline" : "vocab-hangul"}>
+                {headline}
+              </span>
+              <SpeakButton text={headline} lang={learningFr ? "fr" : "ko"} />
             </span>
-            <span className={`vocab-${lang}`}>{translation}</span>
+            <span className={learningFr ? "vocab-hangul-sub" : `vocab-${lang}`}>
+              {subline}
+            </span>
             {word.type && (
               <span
                 className="tag"
