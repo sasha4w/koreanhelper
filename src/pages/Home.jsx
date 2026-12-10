@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import ExerciseRunner from "../components/ExerciseRunner";
 import { useTables } from "../hooks/useTable";
 import { useLang } from "../lib/i18n/LangProvider";
+import { useLearnMode } from "../lib/LearnModeProvider";
+import { itemsForMode, vocabKey } from "../lib/learnMode";
 import {
   getDueEntries,
   getState,
@@ -39,6 +41,7 @@ const DUE_VISIBLE = 40;
 export default function Home() {
   const { data, loading } = useTables(TABLES);
   const { lang } = useLang();
+  const { mode } = useLearnMode();
   const [stats, setStats] = useState(getStats);
   const [session, setSession] = useState(null);
   const [showDue, setShowDue] = useState(false);
@@ -60,18 +63,20 @@ export default function Home() {
       verbes: data.verbes,
       dbExercices: data.exercices,
       count: DAILY_COUNT,
+      mode,
     });
-  }, [loading, data]);
+  }, [loading, data, mode]);
 
   // Résout un sourceKey ("vocab:12", "grammaire:3"…) vers un libellé lisible.
   const lookup = useMemo(() => {
     const map = new Map();
     for (const w of data.vocabulaire || [])
-      map.set(`vocab:${w.id}`, {
-        label: w.hangul,
-        sub: lang === "en" && w.en ? w.en : w.fr,
-        ko: true
-      });
+      map.set(
+        vocabKey(w.id, mode),
+        mode === "fr"
+          ? { label: w.fr, sub: w.hangul }
+          : { label: w.hangul, sub: lang === "en" && w.en ? w.en : w.fr, ko: true },
+      );
     for (const l of data.grammaire || [])
       map.set(`grammaire:${l.id}`, {
         label: l.title,
@@ -87,14 +92,18 @@ export default function Home() {
     for (const e of data.exercices || [])
       map.set(`exercice:${e.id}`, { label: e.title, sub: e.tag });
     return map;
-  }, [data, lang]);
+  }, [data, lang, mode]);
 
   // `stats` ne sert qu'à déclencher un recalcul : getState() relit
   // localStorage directement et ne référence pas `stats` lui-même.
   const dueEntries = useMemo(
-    () => getDueEntries(Date.now(), withoutOrphans(getState().items, data.vocabulaire)),
+    () =>
+      getDueEntries(
+        Date.now(),
+        itemsForMode(withoutOrphans(getState().items, data.vocabulaire), mode),
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stats, data.vocabulaire],
+    [stats, data.vocabulaire, mode],
   );
 
   if (session) {
@@ -265,22 +274,28 @@ export default function Home() {
         <HomeLink to="/vocabulaire" Icon={Book} title={lang === "en" ? "Vocabulary" : "Vocabulaire"}>
           {wordCount ? `${wordCount} ${lang === "en" ? "words to learn" : "mots à parcourir"}` : lang === "en" ? "Browse words" : "Parcourir les mots"}
         </HomeLink>
-        <HomeLink to="/cours?type=grammaire" Icon={Puzzle} title={lang === "en" ? "Grammar" : "Grammaire"}>
-          {lang === "en" ? "Particles, structures and rules" : "Particules, structures et règles"}
-        </HomeLink>
-        <HomeLink
-          to="/cours?type=verbes"
-          Icon={Book}
-          title={lang === "en" ? "Verb endings" : "Terminaisons verbales"}
-        >
-          {lang === "en" ? "Conjugations, politeness and tenses" : "Conjugaisons, politesse et temps"}
-        </HomeLink>
+        {mode !== "fr" && (
+          <>
+            <HomeLink to="/cours?type=grammaire" Icon={Puzzle} title={lang === "en" ? "Grammar" : "Grammaire"}>
+              {lang === "en" ? "Particles, structures and rules" : "Particules, structures et règles"}
+            </HomeLink>
+            <HomeLink
+              to="/cours?type=verbes"
+              Icon={Book}
+              title={lang === "en" ? "Verb endings" : "Terminaisons verbales"}
+            >
+              {lang === "en" ? "Conjugations, politeness and tenses" : "Conjugaisons, politesse et temps"}
+            </HomeLink>
+          </>
+        )}
         <HomeLink to="/quiz" Icon={Brain} title={lang === "en" ? "Quiz by chapter" : "Quiz par chapitre"}>
           {lang === "en" ? "Review a specific chapter" : "Réviser un chapitre précis"}
         </HomeLink>
-        <HomeLink to="/exo" Icon={Pencil} title={lang === "en" ? "Written exercises" : "Exercices rédigés"}>
-          {lang === "en" ? "Handwritten exercises" : "Les exercices écrits à la main"}
-        </HomeLink>
+        {mode !== "fr" && (
+          <HomeLink to="/exo" Icon={Pencil} title={lang === "en" ? "Written exercises" : "Exercices rédigés"}>
+            {lang === "en" ? "Handwritten exercises" : "Les exercices écrits à la main"}
+          </HomeLink>
+        )}
       </nav>
     </div>
   );

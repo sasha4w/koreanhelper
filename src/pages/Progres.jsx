@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTables } from "../hooks/useTable";
 import { useAuth } from "../lib/auth/AuthProvider";
+import { useLearnMode } from "../lib/LearnModeProvider";
+import { isVocabKey, itemsForMode, vocabKey, vocabPrefix } from "../lib/learnMode";
 import {
   getState,
   getStats,
@@ -67,6 +69,7 @@ const fmtDay = (day) =>
 export default function Progres() {
   const { data, loading } = useTables(TABLES);
   const { user } = useAuth();
+  const { mode } = useLearnMode();
   const [tick, setTick] = useState(0);
   const [allThemes, setAllThemes] = useState(false);
   // Liste dépliée dans « Maîtrise » : { row, tier } ou null (une seule à la fois).
@@ -82,21 +85,28 @@ export default function Progres() {
 
   const vocab = data.vocabulaire;
   const lessons = useMemo(
-    () => [
-      ...(data.grammaire || []).map((l) => ({ ...l, key: `grammaire:${l.id}` })),
-      ...(data.verbes || []).map((l) => ({ ...l, key: `verbes:${l.id}` })),
-    ],
-    [data.grammaire, data.verbes],
+    () =>
+      mode === "fr"
+        ? []
+        : [
+            ...(data.grammaire || []).map((l) => ({ ...l, key: `grammaire:${l.id}` })),
+            ...(data.verbes || []).map((l) => ({ ...l, key: `verbes:${l.id}` })),
+          ],
+    [data.grammaire, data.verbes, mode],
   );
 
-  const vocabKeys = useMemo(() => (vocab || []).map((w) => `vocab:${w.id}`), [vocab]);
+  const vocabKeys = useMemo(() => (vocab || []).map((w) => vocabKey(w.id, mode)), [vocab, mode]);
   const lessonKeys = useMemo(() => lessons.map((l) => l.key), [lessons]);
   const lookup = useMemo(() => {
     const map = new Map();
-    for (const w of vocab || []) map.set(`vocab:${w.id}`, { label: w.hangul, sub: w.fr });
+    for (const w of vocab || [])
+      map.set(
+        vocabKey(w.id, mode),
+        mode === "fr" ? { label: w.fr, sub: w.hangul } : { label: w.hangul, sub: w.fr },
+      );
     for (const l of lessons) map.set(l.key, { label: l.title, sub: l.tag || l.section });
     return map;
-  }, [vocab, lessons]);
+  }, [vocab, lessons, mode]);
 
   const level = levelOf(xpOf(state));
   const bonus = streakMultiplier(nextStreak(stats.streak).current);
@@ -107,14 +117,14 @@ export default function Progres() {
   const grid = activityGrid(state.history);
   const days = lastDays(state.history);
   // Sans les mots retirés de la base : ni comptés, ni proposés.
-  const liveItems = withoutOrphans(items, vocab);
+  const liveItems = itemsForMode(withoutOrphans(items, vocab), mode);
   const due = forecast(liveItems);
-  const themes = useMemo(() => byTheme(vocab, items), [vocab, items]);
-  const weakWords = weakest(liveItems, "vocab:");
-  const weakLessons = [...weakest(items, "grammaire:", 4), ...weakest(items, "verbes:", 4)]
+  const themes = useMemo(() => byTheme(vocab, items, mode), [vocab, items, mode]);
+  const weakWords = weakest(liveItems, vocabPrefix(mode));
+  const weakLessons = [...weakest(liveItems, "grammaire:", 4), ...weakest(liveItems, "verbes:", 4)]
     .sort((a, b) => b.failRate - a.failRate)
     .slice(0, 6);
-  const earned = badges(state, { vocabTotal: vocabKeys.length });
+  const earned = badges(state, { vocabTotal: vocabKeys.length, mode });
   const masteryRow = (row, keys) => {
     const tier = openTier?.row === row ? openTier.tier : null;
     return {
@@ -486,7 +496,7 @@ const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
 
 /** Tuile cliquable : lance une révision des éléments de la période. */
 function Forecast({ label, keys, tone, bucket }) {
-  const words = keys.filter((k) => k.startsWith("vocab:")).length;
+  const words = keys.filter(isVocabKey).length;
   const lessons = keys.length - words;
   const Tag = keys.length ? Link : "div";
   return (

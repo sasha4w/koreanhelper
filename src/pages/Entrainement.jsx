@@ -9,6 +9,7 @@ import {
   ALL_KINDS,
   availableThemes,
   buildSession,
+  kindsForMode,
 } from "../lib/exercises/buildSession";
 import {
   DEFAULT_KIND_ICON,
@@ -18,43 +19,59 @@ import {
 } from "../lib/constants";
 import { forecast } from "../lib/dashboard";
 import { getState } from "../lib/progress";
+import { useLearnMode } from "../lib/LearnModeProvider";
+import { itemsForMode } from "../lib/learnMode";
 import "./Entrainement.css";
 
 const TABLES = ["vocabulaire", "grammaire", "verbes", "exercices"];
 const DB_KINDS = ["db-qcm", "db-blanks"];
-const SELECTABLE_KINDS = [...ALL_KINDS, ...DB_KINDS];
+const KO_SELECTABLE_KINDS = [...ALL_KINDS, ...DB_KINDS];
 const LENGTHS = [10, 15, 25, 40];
-const STORAGE_KEY = "kh:prefs:v1";
 const REVISION_LABELS = {
   now: "Maintenant",
   tomorrow: "D'ici demain",
   week: "Cette semaine",
 };
 
-function loadPrefs() {
+/**
+ * Types cochables dans un mode (pas d'exercices de la base en français).
+ * Un type sans libellé n'a pas encore de générateur : on ne l'affiche pas.
+ */
+function selectableKinds(mode) {
+  return mode === "fr"
+    ? kindsForMode("fr").filter((k) => KIND_LABELS[k])
+    : KO_SELECTABLE_KINDS;
+}
+
+/** Préférences séparées par langue apprise. */
+function storageKey(mode) {
+  return mode === "fr" ? "kh:prefs:fr:v1" : "kh:prefs:v1";
+}
+
+function loadPrefs(mode) {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+    return JSON.parse(localStorage.getItem(storageKey(mode))) || {};
   } catch {
     return {};
   }
 }
 
-function savePrefs(prefs) {
+function savePrefs(mode, prefs) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+    localStorage.setItem(storageKey(mode), JSON.stringify(prefs));
   } catch {
     // stockage indisponible : les préférences ne survivront pas au rechargement
   }
 }
 
 /** Choix enregistré, plus les types apparus depuis (cochés par défaut). */
-function initialKinds(prefs) {
-  if (!prefs.kinds) return new Set(SELECTABLE_KINDS);
+function initialKinds(prefs, selectable) {
+  if (!prefs.kinds) return new Set(selectable);
   const known =
-    prefs.known || SELECTABLE_KINDS.filter((k) => !k.startsWith("listen-"));
+    prefs.known || selectable.filter((k) => !k.startsWith("listen-"));
   return new Set([
-    ...prefs.kinds,
-    ...SELECTABLE_KINDS.filter((k) => !known.includes(k)),
+    ...prefs.kinds.filter((k) => selectable.includes(k)),
+    ...selectable.filter((k) => !known.includes(k)),
   ]);
 }
 
@@ -62,7 +79,9 @@ export default function Entrainement() {
   const { data, loading, error } = useTables(TABLES);
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const prefs = useMemo(() => loadPrefs(), []);
+  const { mode } = useLearnMode();
+  const selectable = selectableKinds(mode);
+  const prefs = useMemo(() => loadPrefs(mode), [mode]);
 
   // Références stables fournies par le store : utilisables en dépendances.
   const {
@@ -79,7 +98,7 @@ export default function Entrainement() {
 
   const [rawLevel, setLevel] = useState(params.get("level") || "all");
   const [theme, setTheme] = useState(params.get("theme") || "all");
-  const [kinds, setKinds] = useState(() => initialKinds(prefs));
+  const [kinds, setKinds] = useState(() => initialKinds(prefs, selectable));
   const [count, setCount] = useState(prefs.count || 15);
   const [session, setSession] = useState(null);
   const [autoStarted, setAutoStarted] = useState(false);
@@ -95,8 +114,8 @@ export default function Entrainement() {
   const revision = Object.hasOwn(REVISION_LABELS, rawRevision) ? rawRevision : null;
   // Figé à l'arrivée : la liste ne doit pas bouger pendant la session.
   const revisionKeys = useMemo(
-    () => (revision ? new Set(forecast(getState().items).keys[revision]) : null),
-    [revision],
+    () => (revision ? new Set(forecast(itemsForMode(getState().items, mode)).keys[revision]) : null),
+    [revision, mode],
   );
 
   const themes = useMemo(() => availableThemes(vocab, level), [vocab, level]);
@@ -118,7 +137,7 @@ export default function Entrainement() {
       if (next.has(kind)) next.delete(kind);
       else next.add(kind);
       if (next.size === 0) return prev; // au moins un type actif
-      savePrefs({ ...loadPrefs(), kinds: [...next], known: SELECTABLE_KINDS });
+      savePrefs(mode, { ...loadPrefs(mode), kinds: [...next], known: selectable });
       return next;
     });
   };
@@ -132,12 +151,13 @@ export default function Entrainement() {
       filters,
       kinds: [...kinds],
       count,
+      mode,
       ...overrides,
     });
-    savePrefs({
-      ...loadPrefs(),
+    savePrefs(mode, {
+      ...loadPrefs(mode),
       kinds: [...kinds],
-      known: SELECTABLE_KINDS,
+      known: selectable,
       count,
     });
     if (exercises.length) setSession(exercises);
@@ -153,6 +173,7 @@ export default function Entrainement() {
       filters,
       kinds: [...kinds],
       count,
+      mode,
       useProgress: false,
       seed: 1,
     }).length;
@@ -166,6 +187,7 @@ export default function Entrainement() {
     filters,
     kinds,
     count,
+    mode,
   ]);
 
   // Une révision démarre dès l'arrivée, sans passer par les réglages. Si aucun
@@ -263,7 +285,7 @@ export default function Entrainement() {
           </span>
         </h3>
         <div className="tr-kinds">
-          {SELECTABLE_KINDS.map((kind) => {
+          {selectable.map((kind) => {
             const KindIcon = KIND_ICONS[kind] || DEFAULT_KIND_ICON;
             return (
               <button

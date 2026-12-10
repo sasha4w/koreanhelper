@@ -10,6 +10,8 @@ import {
   orderByNeed,
 } from "../lib/exercises/buildSession";
 import { isMasteredNotDue } from "../lib/progress";
+import { useLearnMode } from "../lib/LearnModeProvider";
+import { vocabKey, withModeKeys } from "../lib/learnMode";
 import { makeRng } from "../lib/exercises/rng";
 import { GENERATORS_BY_KIND } from "../lib/exercises/generators";
 import "./Quiz.css";
@@ -21,6 +23,7 @@ const DIRECTIONS = [
 
 export default function Quiz() {
   const { data: words, loading, error } = useTable("vocabulaire");
+  const { mode } = useLearnMode();
   const [level, setLevel] = useState(null);
   const [direction, setDirection] = useState("fr-to-ko");
   const [session, setSession] = useState(null);
@@ -42,7 +45,7 @@ export default function Quiz() {
         w.partie === partie,
     );
     const generator = GENERATORS_BY_KIND[direction];
-    const keyOf = (w) => `vocab:${w.id}`;
+    const keyOf = (w) => vocabKey(w.id, mode);
 
     // Mots fragiles d'abord ; les mots maîtrisés pas encore dus ne gardent
     // qu'une petite part de rappel, sauf si la partie n'a rien d'autre.
@@ -55,7 +58,9 @@ export default function Quiz() {
     });
 
     const exercises = selected
-      .map((w) => generator.generate(w, pool, rng, { allVocab: words }))
+      .map((w) =>
+        withModeKeys(generator.generate(w, pool, rng, { allVocab: words }), mode),
+      )
       .filter(Boolean);
 
     if (exercises.length) setSession(exercises);
