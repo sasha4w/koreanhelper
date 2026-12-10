@@ -1,6 +1,7 @@
 import { isCorrect, normalizeKo, primaryAnswer } from "../normalize";
 import { koreanAnswers } from "./generators";
 import { isGoodDictation } from "./diff";
+import { vocabKey } from "../learnMode";
 
 /** Types dont la réponse est un choix unique parmi des propositions. */
 export const CHOICE_KINDS = new Set([
@@ -45,7 +46,7 @@ export function progressUpdates(exo, ok, detail = {}) {
   if (exo.kind === "matching" && exo.pairs?.length) {
     const results = detail.results || {};
     return exo.pairs.map((pair) => ({
-      key: `vocab:${pair.id}`,
+      key: vocabKey(pair.id, exo.mode),
       ok: Boolean(results[pair.id]),
       easy,
     }));

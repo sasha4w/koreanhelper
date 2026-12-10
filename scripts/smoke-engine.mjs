@@ -2,7 +2,11 @@
  * Vérification hors navigateur du moteur d'exercices.
  * Usage : node scripts/smoke-engine.mjs
  */
-import { buildSession, ALL_KINDS } from "../src/lib/exercises/buildSession.js";
+import {
+  buildSession,
+  ALL_KINDS,
+  kindsForMode,
+} from "../src/lib/exercises/buildSession.js";
 import { isCorrect } from "../src/lib/normalize.js";
 import {
   checkAnswer,
@@ -62,6 +66,8 @@ import {
 } from "../src/lib/fsrs.js";
 import {
   activityGrid,
+  badges,
+  byTheme,
   intensity,
   lastDays,
   levelOf,
@@ -1145,6 +1151,93 @@ check(
 check(
   "profil fr : types exclusifs inclus",
   FR_ONLY_KINDS.every((k) => MODES.fr.kinds.includes(k)),
+);
+
+/* ───────────── Mode apprendre le français : moteur ───────────── */
+check("ALL_KINDS sans types fr", ALL_KINDS.every((k) => !FR_ONLY_KINDS.includes(k)));
+check("kindsForMode ko = ALL_KINDS", kindsForMode("ko") === ALL_KINDS);
+check("kindsForMode fr", kindsForMode("fr") === MODES.fr.kinds);
+
+const koSession = buildSession({
+  vocab: vocab,
+  count: 30,
+  useProgress: false,
+  seed: 7,
+});
+const koSessionExplicit = buildSession({
+  vocab: vocab,
+  count: 30,
+  useProgress: false,
+  seed: 7,
+  mode: "ko",
+});
+check(
+  "mode ko : session identique avec ou sans paramètre",
+  JSON.stringify(koSession) === JSON.stringify(koSessionExplicit),
+);
+check(
+  "mode ko : aucune clé vocab_fr",
+  koSession.every((e) => !String(e.sourceKey || "").startsWith("vocab_fr:")),
+);
+
+const frSession = buildSession({
+  vocab: vocab,
+  count: 30,
+  useProgress: false,
+  seed: 7,
+  mode: "fr",
+  kinds: ALL_KINDS, // même si on demande tout, le mode fr filtre
+});
+check("mode fr : session non vide", frSession.length > 0);
+check(
+  "mode fr : seulement les types du profil",
+  frSession.every((e) => MODES.fr.kinds.includes(e.kind)),
+);
+check(
+  "mode fr : clés vocab_fr uniquement",
+  frSession.every((e) =>
+    [e.sourceKey, ...(e.sourceKeys || [])]
+      .filter(Boolean)
+      .every((k) => k.startsWith("vocab_fr:")),
+  ),
+);
+check("mode fr : exos marqués", frSession.every((e) => e.mode === "fr"));
+const frMatching = frSession.find((e) => e.kind === "matching");
+check(
+  "mode fr : appariement noté en vocab_fr",
+  !frMatching ||
+    progressUpdates(frMatching, true, { results: {} }).every((u) =>
+      u.key.startsWith("vocab_fr:"),
+    ),
+);
+check(
+  "withoutOrphans : vocab_fr d'un mot disparu retiré, existant gardé",
+  (() => {
+    const kept = withoutOrphans(
+      { "vocab_fr:1": {}, "vocab_fr:999999": {}, "grammaire:1": {} },
+      [{ id: 1 }],
+    );
+    return Object.keys(kept).join() === "vocab_fr:1,grammaire:1";
+  })(),
+);
+check(
+  "byTheme mode fr compte les clés vocab_fr",
+  byTheme([{ id: 1, theme: "t" }], { "vocab_fr:1": { stability: 1 } }, "fr")[0]
+    .seen === 1,
+);
+check(
+  "badges mode fr : mots explorés sur vocab_fr",
+  (() => {
+    const b = badges(
+      { items: { "vocab_fr:1": { seen: 1 } } },
+      { vocabTotal: 1, mode: "fr" },
+    );
+    const ko = badges(
+      { items: { "vocab_fr:1": { seen: 1 } } },
+      { vocabTotal: 1, mode: "ko" },
+    );
+    return JSON.stringify(b) !== JSON.stringify(ko);
+  })(),
 );
 
 console.log(

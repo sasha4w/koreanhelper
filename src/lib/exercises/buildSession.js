@@ -2,8 +2,24 @@ import { makeRng } from "./rng";
 import { GENERATORS_BY_KIND, VOCAB_KINDS, LESSON_KINDS } from "./generators";
 import { fromDbRows } from "./fromDb";
 import { getState, isMasteredNotDue, selectionWeight } from "../progress";
+import {
+  FR_ONLY_KINDS,
+  MODES,
+  normalizeMode,
+  toModeKey,
+  vocabKey,
+  withModeKeys,
+} from "../learnMode";
 
-export const ALL_KINDS = [...VOCAB_KINDS, ...LESSON_KINDS];
+/** Types du mode coréen : tous les générateurs sauf ceux propres au français. */
+export const ALL_KINDS = [...VOCAB_KINDS, ...LESSON_KINDS].filter(
+  (k) => !FR_ONLY_KINDS.includes(k),
+);
+
+/** Types proposés dans un mode. */
+export function kindsForMode(mode = "ko") {
+  return MODES[normalizeMode(mode)].kinds ?? ALL_KINDS;
+}
 
 /** Part maximale d'items maîtrisés (non dus) dans une session. */
 export const MASTERED_SHARE = 0.1;
@@ -50,25 +66,35 @@ export function orderByNeed(items, keyOf, rng) {
  * @returns {object[]} exercices normalisés
  */
 export function buildSession({
+  mode: rawMode = "ko",
   vocab = [],
   grammaire = [],
   verbes = [],
   dbExercices = [],
   filters = {},
-  kinds = ALL_KINDS,
+  kinds,
   count = 15,
   useProgress = true,
   seed,
 } = {}) {
+  const mode = normalizeMode(rawMode);
   const rng = makeRng(seed ?? Math.floor(Math.random() * 2 ** 31));
-  const enabled = new Set(kinds);
+  // Le mode fr ne garde que ses types, même si l'appelant en demande d'autres.
+  const requested = kinds ?? kindsForMode(mode);
+  const enabled = new Set(
+    mode === "fr"
+      ? requested.filter((k) => MODES.fr.kinds.includes(k))
+      : requested,
+  );
+  const keyOf = (c) => sourceKeyOf(c, mode);
 
   const vocabPool = vocab.filter((w) => matchesVocab(w, filters));
   const allLessons = [
     ...tagTable(grammaire, "grammaire"),
     ...tagTable(verbes, "verbes"),
   ];
-  const lessonPool = allLessons.filter((l) => matchesLesson(l, filters));
+  const lessonPool =
+    mode === "fr" ? [] : allLessons.filter((l) => matchesLesson(l, filters));
 
   // Exercices vocab × grammaire : un thème ou un chapitre de vocabulaire
   // n'exclut pas les leçons (on conjugue les mots du thème) ; seul le niveau
@@ -83,7 +109,7 @@ export function buildSession({
     // Synonymes acceptés à la saisie : aucun filtre, même niveau supérieur
     allVocab: vocab,
     weightOf: useProgress
-      ? (key) => selectionWeight(key, Date.now(), progressState)
+      ? (key) => selectionWeight(toModeKey(key, mode), Date.now(), progressState)
       : () => 1,
   };
 
@@ -108,10 +134,10 @@ export function buildSession({
   const candidates = [
     ...vocabPool.map((item) => ({ item, source: "vocab" })),
     ...lessonPool.map((item) => ({ item, source: "lesson" })),
-  ].filter((c) => !filters.keys || filters.keys.has(sourceKeyOf(c)));
+  ].filter((c) => !filters.keys || filters.keys.has(keyOf(c)));
 
   const ordered = useProgress
-    ? orderByNeed(candidates, sourceKeyOf, rng)
+    ? orderByNeed(candidates, keyOf, rng)
     : rng.shuffle(candidates);
 
   // Les items maîtrisés et pas encore dus ne prennent qu'une petite part de
@@ -121,7 +147,7 @@ export function buildSession({
   const state = getState();
   const now = Date.now();
   const isMastered = (c) =>
-    useProgress && isMasteredNotDue(sourceKeyOf(c), now, state);
+    useProgress && isMasteredNotDue(keyOf(c), now, state);
   const firstPass = [];
   const overflow = [];
   let masteredTaken = 0;
@@ -149,7 +175,7 @@ export function buildSession({
       const generator = GENERATORS_BY_KIND[kind];
       if (!generator) continue;
 
-      const exo = safeGenerate(generator, item, pool, rng, ctx);
+      const exo = withModeKeys(safeGenerate(generator, item, pool, rng, ctx), mode);
       if (!exo || usedIds.has(exo.id)) continue;
 
       usedIds.add(exo.id);
@@ -172,9 +198,9 @@ function safeGenerate(generator, item, pool, rng, ctx) {
   }
 }
 
-function sourceKeyOf({ item, source }) {
+function sourceKeyOf({ item, source }, mode = "ko") {
   return source === "vocab"
-    ? `vocab:${item.id}`
+    ? vocabKey(item.id, mode)
     : `${item.__table}:${item.id}`;
 }
 

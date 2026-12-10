@@ -5,6 +5,7 @@ import {
   review,
   tierOf,
 } from "./fsrs";
+import { isVocabKey, vocabKey } from "./learnMode";
 
 /**
  * Progression locale (localStorage) — répétition espacée FSRS (voir fsrs.js).
@@ -398,14 +399,15 @@ export function isMasteredNotDue(sourceKey, now = Date.now(), state = read()) {
  * Écarte la progression des mots qui n'existent plus dans la table
  * vocabulaire (doublons retirés), sans rien effacer du stockage.
  * Vocabulaire absent ou vide (chargement, hors ligne) : rien n'est écarté.
+ * Traite les mots des deux modes (vocab: et vocab_fr:).
  */
 export function withoutOrphans(items, vocab) {
   if (!vocab?.length) return items;
-  const known = new Set(vocab.map((w) => `vocab:${w.id}`));
+  const known = new Set(
+    vocab.flatMap((w) => [vocabKey(w.id, "ko"), vocabKey(w.id, "fr")]),
+  );
   return Object.fromEntries(
-    Object.entries(items).filter(
-      ([key]) => !key.startsWith("vocab:") || known.has(key),
-    ),
+    Object.entries(items).filter(([key]) => !isVocabKey(key) || known.has(key)),
   );
 }
 

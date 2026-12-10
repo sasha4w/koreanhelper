@@ -1,4 +1,5 @@
 import { isDue } from "./progress";
+import { vocabKey, vocabPrefix } from "./learnMode";
 import { MASTERED_DAYS, normalizeEntry, tierOf } from "./fsrs";
 
 /**
@@ -63,12 +64,12 @@ export function masteryScore(keys, items) {
 }
 
 /** Progression par thème de vocabulaire, du plus avancé au moins avancé. */
-export function byTheme(vocab, items) {
+export function byTheme(vocab, items, mode = "ko") {
   const groups = new Map();
   for (const w of vocab || []) {
     const theme = w.theme || "autre";
     if (!groups.has(theme)) groups.set(theme, []);
-    groups.get(theme).push(`vocab:${w.id}`);
+    groups.get(theme).push(vocabKey(w.id, mode));
   }
   return [...groups]
     .map(([theme, keys]) => ({
@@ -171,9 +172,9 @@ export const BADGE_MAX_LEVEL = 5;
  * Calculés sur les éléments et le record de série, pas sur l'historique
  * (qui ne remonte pas avant la mise en place de l'XP).
  */
-export function badges(state, { vocabTotal = 0 } = {}) {
+export function badges(state, { vocabTotal = 0, mode = "ko" } = {}) {
   const items = Object.entries(state.items || {});
-  const vocab = items.filter(([k]) => k.startsWith("vocab:"));
+  const vocab = items.filter(([k]) => k.startsWith(vocabPrefix(mode)));
   const lessons = items.filter(([k]) => /^(grammaire|verbes):/.test(k));
   const sum = (field) => items.reduce((n, [, e]) => n + (e[field] || 0), 0);
   const mastered = (list) => list.filter(([, e]) => tierOf(e) === "mastered").length;
