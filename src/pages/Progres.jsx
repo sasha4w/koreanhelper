@@ -196,7 +196,9 @@ export default function Progres() {
           <BarChart /> Maîtrise
         </h3>
         <MasteryRow title="Vocabulaire" score={vocabScore} dist={vocabDist} {...masteryRow("vocab", vocabKeys)} />
-        <MasteryRow title="Grammaire & terminaisons" score={lessonScore} dist={lessonDist} {...masteryRow("lessons", lessonKeys)} />
+        {mode !== "fr" && (
+          <MasteryRow title="Grammaire & terminaisons" score={lessonScore} dist={lessonDist} {...masteryRow("lessons", lessonKeys)} />
+        )}
         <ul className="pg-legend">
           {TIERS.map((t) => (
             <li key={t}>
@@ -312,7 +314,7 @@ export default function Progres() {
       {/* ── Points faibles ── */}
       <section className="pg-two">
         <WeakList title="Mots à retravailler" list={weakWords} lookup={lookup} ko />
-        <WeakList title="Grammaire à retravailler" list={weakLessons} lookup={lookup} ko />
+        {mode !== "fr" && <WeakList title="Grammaire à retravailler" list={weakLessons} lookup={lookup} ko />}
       </section>
 
       {/* ── Badges ── */}
