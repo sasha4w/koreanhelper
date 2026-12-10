@@ -42,7 +42,6 @@ dis « genre relu » pour que la migration soit régénérée et appliquée.
 | 77 | 공책 | cahier | m |
 | 81 | 의사 | médecin | m |
 | 82 | 한 시 | une heure | f |
-| 83 | 두 시 | deux heures | f |
 | 84 | 아침 | matin / petit-déjeuner | m |
 | 85 | 점심 | midi / déjeuner | m |
 | 86 | 저녁 | soir / dîner | m |
@@ -807,3 +806,4 @@ dis « genre relu » pour que la migration soit régénérée et appliquée.
 | 1425 | 개인정보 | données personnelles | pluriel |
 | 1454 | 식습관 | habitudes alimentaires | pluriel |
 | 1521 | 편의시설 | commodités, équipements | pluriel |
+| 83 | 두 시 | deux heures | pluriel |
