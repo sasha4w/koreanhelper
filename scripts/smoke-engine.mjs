@@ -1302,6 +1302,30 @@ check("listen-fr : traduction coréenne", listenFr?.translation === "학교");
 check("listen-fr : pas de dictée hangul", !listenFr?.dictation);
 check("listen-fr : sans accent → presque", checkAnswer(listenFr, "l'ecole").detail.verdict === "almost");
 check("listen-fr : absent du mode ko", !ALL_KINDS.includes("listen-fr"));
+// l'article élidé ne donne que « ok » (limite connue de gradeFr).
+check("listen-fr : bonne réponse acceptée", ["perfect", "ok"].includes(checkAnswer(listenFr, "l'école").detail.verdict));
+check("listen-fr : mauvaise réponse → faux", checkAnswer(listenFr, "la maison").ok === false);
+{
+  const noGenre = GENERATORS_BY_KIND["listen-fr"]?.generate(
+    { id: 9, level: 1, hangul: "가다", fr: "aller", genre: null, theme: "actions" },
+    [],
+    null,
+  );
+  check("listen-fr : sans genre → mot nu", noGenre?.audio === "aller");
+  const frSession = buildSession({
+    vocab: vocab,
+    count: 60,
+    useProgress: false,
+    seed: 3,
+    mode: "fr",
+    kinds: ["listen-fr"],
+  });
+  check("listen-fr : session fr non vide", frSession.length > 0);
+  check(
+    "listen-fr : clés vocab_fr en session fr",
+    frSession.every((e) => e.kind === "listen-fr" && e.sourceKey.startsWith("vocab_fr:")),
+  );
+}
 
 console.log(
   failures === 0
