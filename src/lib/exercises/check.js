@@ -6,6 +6,7 @@ import { FR_ONLY_KINDS, vocabKey } from "../learnMode";
 /** Types dont la réponse est un choix unique parmi des propositions. */
 export const CHOICE_KINDS = new Set([
   "ko-to-fr",
+  "fr-to-ko-qcm",
   "odd-one-out",
   "grammar-qcm",
   "db-qcm",

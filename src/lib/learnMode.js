@@ -4,7 +4,7 @@
  */
 
 /** Types d'exercices propres au mode français (corrigés par gradeFr). */
-export const FR_ONLY_KINDS = ["ko-to-fr-write", "listen-fr"];
+export const FR_ONLY_KINDS = ["ko-to-fr-write", "fr-to-ko-qcm", "listen-fr"];
 
 export const MODES = {
   ko: {
@@ -18,7 +18,7 @@ export const MODES = {
     kinds: [
       "ko-to-fr",
       "ko-to-fr-write",
-      "fr-to-ko",
+      "fr-to-ko-qcm",
       "matching",
       "odd-one-out",
       "listen-fr",

@@ -44,7 +44,11 @@ export default function Quiz() {
         w.chapitre === chapitre &&
         w.partie === partie,
     );
-    const generator = GENERATORS_BY_KIND[direction];
+    // En mode fr, « FR → 한글 » devient un QCM : taper le hangul n'apprend
+    // rien à un coréanophone.
+    const kind =
+      mode === "fr" && direction === "fr-to-ko" ? "fr-to-ko-qcm" : direction;
+    const generator = GENERATORS_BY_KIND[kind];
     const keyOf = (w) => vocabKey(w.id, mode);
 
     // Mots fragiles d'abord ; les mots maîtrisés pas encore dus ne gardent

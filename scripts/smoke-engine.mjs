@@ -1333,6 +1333,28 @@ check("listen-fr : mauvaise réponse → faux", checkAnswer(listenFr, "la maison
   );
 }
 
+/* ───────────── Mode fr : QCM français → coréen ───────────── */
+{
+  const gen = GENERATORS_BY_KIND["fr-to-ko-qcm"];
+  check("fr-to-ko-qcm : générateur présent", Boolean(gen));
+  const target = { id: 1, level: 1, hangul: "신라", fr: "Silla (ancien royaume coréen)", theme: "histoire", type: "nom" };
+  const syn = { id: 2, level: 1, hangul: "신라왕국", fr: "Silla (ancien royaume coréen)", theme: "histoire", type: "nom" };
+  const others = ["고구려", "백제", "고려", "조선"].map((h, i) => ({ id: 10 + i, level: 1, hangul: h, fr: `royaume ${i}`, theme: "histoire", type: "nom" }));
+  const exo = gen?.generate(target, [target, syn, ...others], makeRng(1));
+  check("fr-to-ko-qcm : question en français", exo?.question === target.fr);
+  check("fr-to-ko-qcm : 4 choix dont la cible", exo?.choices?.length === 4 && exo.choices.includes("신라"));
+  check("fr-to-ko-qcm : jamais de synonyme en distracteur", exo && !exo.choices.includes("신라왕국"));
+  check("fr-to-ko-qcm : choix coréens", exo?.choicesLang === "ko");
+  check("fr-to-ko-qcm : bonne réponse", checkAnswer(exo, "신라").ok === true);
+  check("fr-to-ko-qcm : mauvaise réponse", checkAnswer(exo, "백제").ok === false);
+  check("fr-to-ko-qcm : réponse affichée", displayAnswer(exo) === "신라");
+  check("fr-to-ko-qcm : exclusif au mode fr", FR_ONLY_KINDS.includes("fr-to-ko-qcm") && !ALL_KINDS.includes("fr-to-ko-qcm"));
+  check("mode fr : QCM au lieu de la saisie coréenne", MODES.fr.kinds.includes("fr-to-ko-qcm") && !MODES.fr.kinds.includes("fr-to-ko"));
+  check("fr-to-ko-qcm : reconnaissance (Hard)", progressUpdates({ ...exo, mode: "fr" }, true)[0]?.easy === true);
+  const s = buildSession({ vocab, count: 40, useProgress: false, seed: 5, mode: "fr", kinds: ["fr-to-ko-qcm"] });
+  check("fr-to-ko-qcm : session fr non vide, clés vocab_fr", s.length > 0 && s.every((e) => e.kind === "fr-to-ko-qcm" && e.sourceKey.startsWith("vocab_fr:")));
+}
+
 console.log(
   failures === 0
     ? "\n✅ Toutes les vérifications passent."

@@ -205,6 +205,40 @@ const koToFrWrite = {
   },
 };
 
+/* ───────────────── 2 ter. FR → 한글 (QCM, mode français) ───────────────── */
+
+/**
+ * L'apprenant coréanophone lit le mot français et choisit son sens en
+ * coréen : taper le hangul ne lui apprendrait rien.
+ */
+const frToKoQcm = {
+  kind: "fr-to-ko-qcm",
+  source: "vocab",
+  generate(w, pool, rng) {
+    if (!hasWord(w)) return null;
+    // Un mot de même traduction serait lui aussi une bonne réponse.
+    const fr = normalizeKey(w.fr);
+    const others = (pool || []).filter((x) => normalizeKey(x.fr) !== fr);
+    const distractors = pickDistractors(w, others, rng, 3, (x) => x.hangul.trim());
+    if (!distractors) return null;
+    const answer = w.hangul.trim();
+
+    return {
+      id: uid("fr-to-ko-qcm", w.id),
+      kind: "fr-to-ko-qcm",
+      level: String(w.level),
+      prompt: "Que signifie ce mot ?",
+      question: w.fr,
+      expected: answer,
+      choices: rng.shuffle([answer, ...distractors]),
+      choicesLang: "ko",
+      lang: "ko",
+      tag: w.theme || undefined,
+      sourceKey: `vocab:${w.id}`,
+    };
+  },
+};
+
 /* ───────────────── 3. Appariement ───────────────── */
 
 const MATCH_SIZE = 5;
@@ -711,6 +745,7 @@ export const GENERATORS = [
   frToKo,
   koToFr,
   koToFrWrite,
+  frToKoQcm,
   matching,
   oddOneOut,
   grammarQcm,
