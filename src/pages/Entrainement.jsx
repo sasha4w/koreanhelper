@@ -136,10 +136,16 @@ export default function Entrainement() {
       const next = new Set(prev);
       if (next.has(kind)) next.delete(kind);
       else next.add(kind);
-      if (next.size === 0) return prev; // au moins un type actif
       savePrefs(mode, { ...loadPrefs(mode), kinds: [...next], known: selectable });
       return next;
     });
+  };
+
+  /** Coche ou décoche tous les types d'un coup. */
+  const setAllKinds = (on) => {
+    const next = new Set(on ? selectable : []);
+    savePrefs(mode, { ...loadPrefs(mode), kinds: [...next], known: selectable });
+    setKinds(next);
   };
 
   const start = (overrides = {}) => {
@@ -280,10 +286,30 @@ export default function Entrainement() {
       <section className="tr-block">
         <h3 className="tr-label">
           Types d'exercices
-          <span className="tr-note">
-            Décoche « Écrire en coréen » si tu n'as pas de clavier 한글.
-          </span>
+          {mode !== "fr" && (
+            <span className="tr-note">
+              Décoche « Écrire en coréen » si tu n'as pas de clavier 한글.
+            </span>
+          )}
         </h3>
+        <div className="tr-kinds-bulk">
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => setAllKinds(true)}
+            disabled={kinds.size === selectable.length}
+          >
+            Tout sélectionner
+          </button>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => setAllKinds(false)}
+            disabled={kinds.size === 0}
+          >
+            Tout désélectionner
+          </button>
+        </div>
         <div className="tr-kinds">
           {selectable.map((kind) => {
             const KindIcon = KIND_ICONS[kind] || DEFAULT_KIND_ICON;
@@ -332,7 +358,9 @@ export default function Entrainement() {
           onClick={() => start()}
           disabled={preview === 0}
         >
-          {preview === 0
+          {kinds.size === 0
+            ? "Choisis au moins un type d'exercice"
+            : preview === 0
             ? "Aucun exercice possible avec ces filtres"
             : `Commencer (${Math.min(preview, count)} exercices)`}
         </button>
