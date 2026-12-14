@@ -95,6 +95,14 @@ export function isCorrect(given, expected, { lang = "auto" } = {}) {
           .filter(Boolean)
       : acceptedVariants(expected);
 
+  // Coréen : l'espacement ne compte pas (« 닫아 드릴까요 » = « 닫아드릴까요 » :
+  // l'espace avant un auxiliaire est facultatif, et les fautes d'espacement
+  // ne sont pas ce qu'on évalue).
+  if (mode === "ko") {
+    const squash = (t) => normalize(t).replace(/\s/g, "");
+    const bare = squash(given);
+    return variants.some((v) => squash(v) === bare);
+  }
   return variants.some((v) => normalize(v) === answer);
 }
 

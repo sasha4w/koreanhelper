@@ -6,9 +6,10 @@
 /**
  * Découpe un texte à trous.
  * Format en base : "Je ___[suis allé]___ au marché hier."
+ * Avec un mot à utiliser, affiché dans le trou : "창문 좀 ___[닫아드릴까요|fermer]___?"
  */
 export function parseSegments(text) {
-  const regex = /___\[([^\]]+)\]___/g;
+  const regex = /___\[([^\]|]+)(?:\|([^\]]+))?\]___/g;
   const segments = [];
   let last = 0;
   let match;
@@ -18,7 +19,12 @@ export function parseSegments(text) {
     if (match.index > last) {
       segments.push({ type: "text", value: text.slice(last, match.index) });
     }
-    segments.push({ type: "blank", answer: match[1], index: blankIndex++ });
+    segments.push({
+      type: "blank",
+      answer: match[1].trim(),
+      ...(match[2] ? { hint: match[2].trim() } : {}),
+      index: blankIndex++,
+    });
     last = match.index + match[0].length;
   }
   if (last < text.length) {

@@ -1365,7 +1365,19 @@ check("listen-fr : mauvaise réponse → faux", checkAnswer(listenFr, "la maison
   check("db : point de grammaire jamais affiché d'office", !blank.grammarPoint && blank.assistHint === "문화유산 : patrimoine culturel");
   check("db-qcm : titre qui trahit la réponse neutralisé", qcmLeak.prompt === "Choisis la bonne forme" && !qcmLeak.prompt.includes("는데요"));
   check("db-qcm : titre qui nomme plusieurs choix gardé", qcmEntre.prompt === "Choisis entre 안 et 못");
+
+  const [hinted] = fromDbRows([
+    { id: 86, level: 2, type: "blanks", title: "Complète", text: "창문 좀 ___[닫아드릴까요|fermer]___?" },
+  ]);
+  const blankSeg = hinted.segments.find((s) => s.type === "blank");
+  check("db-blanks : mot à utiliser affiché dans le trou", blankSeg.hint === "fermer" && blankSeg.answer === "닫아드릴까요");
+  check("db-blanks : réponse sans l'indice", hinted.expected[0] === "닫아드릴까요");
+  check("db-blanks : espace avant l'auxiliaire tolérée", checkAnswer(hinted, ["닫아 드릴까요"]).ok);
+  check("db-blanks : mauvais verbe refusé", !checkAnswer(hinted, ["열어 드릴까요"]).ok);
 }
+
+check("coréen : espaces ignorés", isCorrect("먹어봤어요", "먹어 봤어요") && isCorrect("저 는 학생", "저는 학생"));
+check("coréen : orthographe toujours stricte", !isCorrect("머거 봤어요", "먹어 봤어요"));
 
 console.log(
   failures === 0
