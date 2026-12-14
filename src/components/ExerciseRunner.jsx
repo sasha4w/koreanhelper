@@ -296,6 +296,9 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
   const verdict = submitted ? detail?.verdict : undefined;
   const almost = verdict === "almost";
   const tone = !submitted ? "" : almost ? "almost" : ok ? "correct" : "wrong";
+  const tip =
+    [...new Set([exo.grammarPoint, exo.assistHint].filter(Boolean))].join(" · ") ||
+    undefined;
 
   return (
     <>
@@ -307,18 +310,14 @@ function ExerciseStep({ exo, isLast, onResult, onNext, onQuit }) {
         )}
         <p className="run-prompt">{exo.prompt}</p>
         {exo.promptSub && <p className="run-prompt-sub">{exo.promptSub}</p>}
-        {exo.grammarPoint && (
-          <span className="run-grammar">
-            <Pin /> {exo.grammarPoint}
-          </span>
-        )}
-        {/* Tout indice est masqué : le consulter rend le résultat « assisté » */}
-        {(exo.assistHint || exo.hint) &&
+        {/* Tout indice est masqué, point de grammaire compris (il donne souvent
+            la réponse) : le consulter rend le résultat « assisté » */}
+        {(tip || exo.hint) &&
           (hintShown || submitted ? (
             <>
-              {exo.assistHint && (
+              {tip && (
                 <span className="run-grammar">
-                  <Pin /> {exo.assistHint}
+                  <Pin /> {tip}
                 </span>
               )}
               {!submitted && exo.hint && (

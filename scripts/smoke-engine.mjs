@@ -1355,6 +1355,18 @@ check("listen-fr : mauvaise réponse → faux", checkAnswer(listenFr, "la maison
   check("fr-to-ko-qcm : session fr non vide, clés vocab_fr", s.length > 0 && s.every((e) => e.kind === "fr-to-ko-qcm" && e.sourceKey.startsWith("vocab_fr:")));
 }
 
+/* ── Exercices en base : le point de grammaire et le titre ne donnent pas la réponse ── */
+{
+  const [blank, qcmLeak, qcmEntre] = fromDbRows([
+    { id: 164, level: 3, type: "blanks", title: "Complète avec le bon nom", grammar_point: "문화유산 : patrimoine culturel", text: "경복궁은 한국의 중요한 ___[문화유산]___이에요." },
+    { id: 83, level: 3, type: "qcm", title: "Choisis la bonne forme -는데요", grammar_point: "-(ㄴ/는)데요 : attente de réaction", text: "저는 그 얘기를 처음 ___.", choices: ["듣는데요", "들어요", "들었어요만", "듣습니다만"], correct_answer: "듣는데요" },
+    { id: 45, level: 1, type: "qcm", title: "Choisis entre 안 et 못", grammar_point: "안 = choix · 못 = incapacité", text: "…", choices: ["안", "못", "안 못", "잘"], correct_answer: "못" },
+  ]);
+  check("db : point de grammaire jamais affiché d'office", !blank.grammarPoint && blank.assistHint === "문화유산 : patrimoine culturel");
+  check("db-qcm : titre qui trahit la réponse neutralisé", qcmLeak.prompt === "Choisis la bonne forme" && !qcmLeak.prompt.includes("는데요"));
+  check("db-qcm : titre qui nomme plusieurs choix gardé", qcmEntre.prompt === "Choisis entre 안 et 못");
+}
+
 console.log(
   failures === 0
     ? "\n✅ Toutes les vérifications passent."
