@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTables } from "../hooks/useTable";
+import { themeLabel } from "../lib/themes";
 import { useAuth } from "../lib/auth/AuthProvider";
 import { useLearnMode } from "../lib/LearnModeProvider";
 import { isVocabKey, itemsForMode, vocabKey, vocabPrefix } from "../lib/learnMode";
@@ -55,9 +56,6 @@ const TIER_LABELS = {
 };
 
 const WEEKDAYS = ["L", "M", "M", "J", "V", "S", "D"];
-
-const themeLabel = (t) =>
-  t.replace(/_/g, " / ").replace(/^./, (c) => c.toUpperCase());
 
 const fmtDay = (day) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString("fr-FR", {

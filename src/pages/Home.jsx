@@ -96,12 +96,14 @@ export default function Home() {
 
   // `stats` ne sert qu'à déclencher un recalcul : getState() relit
   // localStorage directement et ne référence pas `stats` lui-même.
+  // Sans les exercices écrits à la main (`exercice:`) : pas révisables à la
+  // demande, et exclus aussi du compteur de la page Progrès (forecast).
   const dueEntries = useMemo(
     () =>
       getDueEntries(
         Date.now(),
         itemsForMode(withoutOrphans(getState().items, data.vocabulaire), mode),
-      ),
+      ).filter(({ key }) => !key.startsWith("exercice:")),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [stats, data.vocabulaire, mode],
   );
@@ -256,7 +258,14 @@ export default function Home() {
 
       {stats.today && (
         <p className="home-today">
-          {lang === "en" ? "Today" : "Aujourd'hui"} : {stats.today.score}/{stats.today.count}
+          {/* Objectif = nombre d'exercices faits ; les réussites viennent en second. */}
+          {lang === "en" ? "Today" : "Aujourd'hui"} :{" "}
+          {stats.today.count >= DAILY_COUNT
+            ? stats.today.count
+            : `${stats.today.count}/${DAILY_COUNT}`}{" "}
+          {lang === "en"
+            ? `exercise${stats.today.count > 1 ? "s" : ""} · ${stats.today.score} correct`
+            : `exercice${stats.today.count > 1 ? "s" : ""} · ${stats.today.score} réussi${stats.today.score > 1 ? "s" : ""}`}
           {stats.today.count >= DAILY_COUNT ? (
             <span className="home-today-done">
               <Trophy /> {lang === "en" ? "goal reached" : "objectif atteint"}

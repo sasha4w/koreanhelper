@@ -21,6 +21,7 @@ import { forecast } from "../lib/dashboard";
 import { getState } from "../lib/progress";
 import { useLearnMode } from "../lib/LearnModeProvider";
 import { itemsForMode } from "../lib/learnMode";
+import { themeLabel } from "../lib/themes";
 import "./Entrainement.css";
 
 const TABLES = ["vocabulaire", "grammaire", "verbes", "exercices"];
@@ -273,7 +274,7 @@ export default function Entrainement() {
           <ChipList
             options={[
               { value: "all", label: "Tous" },
-              ...themes.map((t) => ({ value: t, label: t })),
+              ...themes.map((t) => ({ value: t, label: themeLabel(t) })),
             ]}
             value={theme}
             onChange={setTheme}

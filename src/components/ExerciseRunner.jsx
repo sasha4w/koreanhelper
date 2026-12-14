@@ -1,4 +1,5 @@
 import { useCallback, useState, useEffect, useRef } from "react";
+import { useBlocker } from "react-router-dom";
 import ExerciseCard from "./exercises/ExerciseCard";
 import {
   checkAnswer,
@@ -128,10 +129,30 @@ function Session({
   // Sans effet si la session s'est terminée (recordSession a déjà tout pris).
   useEffect(() => abandonSession, []);
 
+  const leavingRef = useRef(false);
   const handleQuit = useCallback(() => {
+    leavingRef.current = true;
     abandonSession();
     onQuit?.();
   }, [onQuit]);
+
+  // Changer de page démonte la session sans retour possible : on demande
+  // confirmation tant qu'elle n'est pas finie. « Quitter » (leavingRef) et
+  // l'écran de résultat ne sont pas bloqués.
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      !finishedRef.current &&
+      !leavingRef.current &&
+      currentLocation.pathname !== nextLocation.pathname,
+  );
+
+  // Rechargement ou fermeture de l'onglet : avertissement natif du navigateur.
+  useEffect(() => {
+    if (finished) return;
+    const warn = (e) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [finished]);
 
 
   const next = useCallback(() => {
@@ -242,6 +263,14 @@ function Session({
         )}
       </div>
 
+      {blocker.state === "blocked" && (
+        <LeaveDialog
+          onStay={() => blocker.reset()}
+          // abandonSession() part avec le démontage (effet plus haut).
+          onLeave={() => blocker.proceed()}
+        />
+      )}
+
       {/* La `key` remonte le composant à chaque exercice : l'état de la
           réponse repart de zéro sans effet de synchronisation. */}
       <ExerciseStep
@@ -252,6 +281,44 @@ function Session({
         onNext={next}
         onQuit={handleQuit}
       />
+    </div>
+  );
+}
+
+/** Confirmation avant de quitter une session en cours (changement de page). */
+function LeaveDialog({ onStay, onLeave }) {
+  const stayRef = useRef(null);
+  useEffect(() => {
+    stayRef.current?.focus();
+    const onKey = (e) => e.key === "Escape" && onStay();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onStay]);
+
+  return (
+    <div className="run-leave-backdrop" onClick={onStay}>
+      <div
+        className="run-leave"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="run-leave-title"
+        aria-describedby="run-leave-desc"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 id="run-leave-title">Quitter la session ?</h3>
+        <p id="run-leave-desc">
+          Tes réponses déjà données sont enregistrées, mais la session ne
+          pourra pas être reprise.
+        </p>
+        <div className="run-leave-actions">
+          <button ref={stayRef} className="btn primary block" onClick={onStay}>
+            Continuer la session
+          </button>
+          <button className="btn ghost block" onClick={onLeave}>
+            Quitter
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

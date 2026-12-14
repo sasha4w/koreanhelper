@@ -11,47 +11,9 @@ import { useLang } from "../lib/i18n/LangProvider";
 import { levelOptions, matchesLevel } from "../lib/levels";
 import { TYPE_COLORS } from "../lib/constants";
 import { normalizeFr } from "../lib/normalize";
+import { themeLabel } from "../lib/themes";
 import { subscribe } from "../lib/progress";
 import "./Vocabulaire.css";
-
-const THEME_LABELS = {
-  fr: {
-    lieux: "Lieux",
-    adjectifs: "Adjectifs",
-    verbes: "Verbes",
-    nouns: "Noms",
-    particles: "Particules",
-    numbers: "Nombres",
-    days: "Jours",
-    time: "Temps",
-    actions: "Actions",
-    descriptive: "Mots descriptifs",
-    colors: "Couleurs",
-    food: "Nourriture",
-    family: "Famille",
-    body: "Parties du corps",
-    clothes: "Vêtements",
-    emotions: "Émotions",
-  },
-  en: {
-    lieux: "Places",
-    adjectifs: "Adjectives",
-    verbes: "Verbs",
-    nouns: "Nouns",
-    particles: "Particles",
-    numbers: "Numbers",
-    days: "Days",
-    time: "Time",
-    actions: "Actions",
-    descriptive: "Descriptive words",
-    colors: "Colors",
-    food: "Food",
-    family: "Family",
-    body: "Body parts",
-    clothes: "Clothes",
-    emotions: "Emotions",
-  },
-};
 
 const MASTERY_LEGEND = [
   ["new", "Nouveau", "New"],
@@ -104,10 +66,7 @@ export default function Vocabulaire() {
 
   const groupLabel = (key) => {
     if (groupBy === "theme") {
-      // Try to translate the theme name using the lookup table
-      const themeKey = key.toLowerCase().replace(/\s+/g, "");
-      const themeLangDict = THEME_LABELS[lang] || THEME_LABELS.fr;
-      return themeLangDict[themeKey] || key;
+      return themeLabel(key, lang);
     }
     const [chap, part] = key.split("-");
     const chapLabel = lang === "en" ? "Chapter" : "Chapitre";
